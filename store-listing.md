@@ -16,23 +16,15 @@ Already correct. No change needed.
 
 ## Description
 
-**Paste everything in the single code block below into the Description field. All
-of it, in one go.**
+**Paste the whole code block below into the Description field, replacing what is
+there now.**
 
-The only part that is temporary is the "WHAT'S NEW IN 2.0" section at the top. It
-exists because this is an update to a published item and returning users deserve to
-know the interface changed. Delete just that section in a few weeks; everything
-below it is permanent.
-
-(Existing users are NOT force-disabled by this update, because the new site access
-is optional rather than required. That is why the block says nothing about
-re-approving permissions.)
+The temporary "WHAT'S NEW IN 2.0" block was removed on 15 September 2026, a month
+after 2.0 shipped. It had served returning users and was taking up the opening
+lines, which are the ones shown in search results and above the fold. What remains
+is the permanent description.
 
 ```
-WHAT'S NEW IN 2.0
-Version 2 is a complete rebuild.
-The right-click menu is still available, but the main interface is now a side panel that opens beside the page you're viewing.
-By default, Image Downloader reads a page only after you click its toolbar icon. If you want the panel to continue working automatically as you switch tabs or follow links, you can optionally grant broader site access from inside the panel.
 Image Downloader finds images on a page, groups different versions of the same image together, and helps you download the highest-quality version available.
 Instead of showing every thumbnail and resized copy as a separate result, it identifies related versions and presents the best available image.
 HOW IT WORKS
