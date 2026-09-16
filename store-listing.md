@@ -4,6 +4,34 @@ Paste-ready text for the dashboard. Not part of the extension package.
 
 ---
 
+## Title (pulled from the package, not editable in the dashboard)
+
+```
+Image Downloader: Best Quality
+```
+
+30 of 45 characters. Renamed from the bare "Image Downloader" on 16 September 2026.
+
+The old name was unwinnable: a different extension is published under that exact
+name and outranks us, and every competitor in the top ten appends a
+differentiator ("Imageye", "Bulk", "Pro", "Grabit", "ImgHunt"). We were the only
+bare generic name, which meant no distinguishing word and no extra keyword
+surface.
+
+"Best Quality" was chosen because no competitor uses it, and because it is
+already the product's own vocabulary: the card badge reads "Best", the context
+menu reads "Download best quality", and the amber card in the icon is the best
+version. Two words that read as a phrase, which matters after a keyword spam
+rejection.
+
+Ruled out: "Original Size Image Downloader" (taken verbatim), anything with
+"Full" or "HD" (both occupied lanes).
+
+Because the title comes from the package, renaming requires a new upload. The
+version was bumped 2.0.0 -> 2.0.1 for this.
+
+---
+
 ## Summary (132 char limit, pulled from manifest)
 
 ```

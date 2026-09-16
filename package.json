@@ -1,6 +1,6 @@
 {
   "name": "image-downloader",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Chrome extension (MV3) that finds every image on a page, groups duplicate sizes, and downloads the highest-quality original.",
   "private": true,
   "scripts": {

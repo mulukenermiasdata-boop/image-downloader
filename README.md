@@ -1,4 +1,4 @@
-# Image Downloader
+# Image Downloader: Best Quality
 
 **Find every image on a webpage, automatically group duplicates, and download the highest-quality original.**
 
@@ -38,7 +38,7 @@ loaded.
 
 Requires Chrome 116+ (`chrome.sidePanel.open`).
 
-To build a Web Store package: `npm run package` → `dist/image-downloader-2.0.0.zip`
+To build a Web Store package: `npm run package` → `dist/image-downloader-2.0.1.zip`
 (contains only `manifest.json`, `src/` and `icons/`).
 
 ---
