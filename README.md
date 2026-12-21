@@ -131,6 +131,19 @@ most bespoke builds with one implementation, and it keeps working through a
 redesign, because that markup is maintained for Google's benefit rather than
 ours. There are no per-site scrapers to rot.
 
+**Measured reach, not assumed.** `tools/product-probe.mjs` loads real product
+pages in a browser and reports whether each one publishes the markup. Across
+ten live storefronts it found it on **seven**. The three without it were
+Amazon, Hiut Denim and Dr. Squatch, so the banner correctly stays hidden there
+and that is not a bug to chase. Amazon in particular publishes none at all,
+having no need of Google Shopping, so the feature is dark on probably the most
+visited store of the lot.
+
+The probe has to drive a real browser. Many Shopify themes inject their JSON-LD
+with JavaScript, so fetching the HTML and grepping for `"@type":"Product"`
+reports a confident zero on stores that plainly do have it: measured here as
+0 of 8 by grep against 7 of 10 in a browser, on overlapping sets.
+
 **The part that needs this extension.** `image` in that data is the merchant's
 own gallery, in the merchant's own order — but very often at a resized URL
 (Shopify loves `_1024x1024.jpg`). Each entry is fed back through the same
