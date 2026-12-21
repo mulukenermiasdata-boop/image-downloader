@@ -345,6 +345,19 @@ The ZIP writer's output has additionally been verified by opening it with .NET's
 No accounts, cloud storage, subscriptions, AI APIs, image editing, screenshots, reverse image
 search, social integrations, onboarding or telemetry.
 
+**A screenshot tool stays out permanently.** The claim this extension makes is *the original
+bytes*: best version, correct extension, format read from content. A screenshot is a lossy
+re-photograph of rendered pixels, which is the opposite claim, and pairing the two is the usual
+shape of a Web Store single-purpose rejection.
+
+**`<canvas>` content is a known blind spot, parked.** The scanner does not index canvases at all,
+so charts, maps and canvas-based viewers return nothing. The fix, if it is ever taken up, is not
+a screenshot: an untainted canvas yields its real pixel buffer losslessly through `toDataURL()`
+at native resolution, and only a tainted canvas or a CSS-painted element would need a crop from
+`captureVisibleTab`, which `activeTab` already permits with no new install-time permission. Pick
+Mode already supplies the targeting. Anything captured rather than downloaded has to say so in
+the tile, or the distinction above stops being true.
+
 ---
 
 ## Privacy
