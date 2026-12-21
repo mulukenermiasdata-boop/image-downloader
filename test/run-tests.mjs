@@ -766,6 +766,44 @@ describe('the [hidden] attribute actually hides');
 }
 
 /* ------------------------------------------------------------------ */
+describe('the icons are the right size and really are PNGs');
+{
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  const SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  // Chrome rejects a package whose icon is not the size the manifest claims,
+  // and the upload is the slowest possible place to discover it. Read the
+  // IHDR rather than trusting the filename.
+  for (const size of [16, 32, 48, 128]) {
+    const rel = `icons/icon${size}.png`;
+    const file = path.join(root, rel);
+    ok(fs.existsSync(file), `${rel} exists`);
+    const buf = fs.readFileSync(file);
+    ok(buf.subarray(0, 8).equals(SIG), `${rel} really is a PNG`);
+    eq(buf.toString('ascii', 12, 16), 'IHDR', `${rel} starts with IHDR`);
+    eq(buf.readUInt32BE(16), size, `${rel} is ${size} pixels wide`);
+    eq(buf.readUInt32BE(20), size, `${rel} is ${size} pixels tall`);
+    eq(manifest.icons[String(size)], rel, `the manifest points at ${rel}`);
+    eq(manifest.action.default_icon[String(size)], rel, `the toolbar action points at ${rel}`);
+  }
+
+  // The artwork the generator cuts from. Losing one turns `npm run icons`
+  // into a silent no-op against stale PNGs.
+  for (const art of ['icons/src/icon.svg', 'icons/src/icon-small.svg']) {
+    const text = fs.readFileSync(path.join(root, art), 'utf8');
+    ok(/^<svg[\s>]/m.test(text), `${art} is an svg`);
+    ok(/viewBox="0 0 1024 1024"/.test(text), `${art} is drawn in one 1024 grid`);
+  }
+
+  // 16 and 32 are cut from the simplified artwork for a reason: the full mark
+  // has a blurred glow and translucent cards that turn to mush at that size.
+  // If the small source ever grows a blur, that reason has been lost.
+  const small = fs.readFileSync(path.join(root, 'icons/src/icon-small.svg'), 'utf8');
+  ok(!/feGaussianBlur|filter=/.test(small), 'the small artwork carries no blur or filter');
+  ok(!/stroke-width="\d"/.test(small), 'the small artwork has no hairline strokes');
+}
+
+/* ------------------------------------------------------------------ */
 describe('host access is optional, opted into from the panel');
 {
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));

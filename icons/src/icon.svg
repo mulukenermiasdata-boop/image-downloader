@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"    stop-color="#8fc4e8"/>
+      <stop offset="0.45" stop-color="#bcd9e9"/>
+      <stop offset="0.72" stop-color="#e7d3a8"/>
+      <stop offset="1"    stop-color="#f0e0bd"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7fd0c0"/>
+      <stop offset="1" stop-color="#9fdcd0"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a3647"/>
+      <stop offset="1" stop-color="#1b2433"/>
+    </linearGradient>
+    <linearGradient id="ghost" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8d9bb0" stop-opacity="0.42"/>
+      <stop offset="1" stop-color="#64748b" stop-opacity="0.30"/>
+    </linearGradient>
+
+    <filter id="ringGlow" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+    <filter id="cardShadow" x="-30%" y="-30%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#000" flood-opacity="0.38"/>
+    </filter>
+    <filter id="badgeShadow" x="-45%" y="-45%" width="190%" height="190%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000" flood-opacity="0.42"/>
+    </filter>
+
+    <!-- The photo is clipped to the card's inner rounded rect. -->
+    <clipPath id="photoClip">
+      <rect x="470" y="410" width="232" height="232" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <!-- Plate -->
+  <rect x="34" y="34" width="956" height="956" rx="232" fill="url(#plate)"/>
+  <rect x="34" y="34" width="956" height="956" rx="232" fill="none"
+        stroke="#3d4f68" stroke-width="7" stroke-opacity="0.85"/>
+
+  <!-- Glowing ring: a blurred copy under a crisp stroke. -->
+  <circle cx="512" cy="512" r="268" fill="none" stroke="#3b82f6" stroke-width="34"
+          filter="url(#ringGlow)" opacity="0.85"/>
+  <circle cx="512" cy="512" r="268" fill="none" stroke="#2563eb" stroke-width="22"/>
+
+  <!-- The stack: the same picture found at three sizes. -->
+  <g filter="url(#cardShadow)">
+    <rect x="262" y="372" width="196" height="256" rx="20"
+          fill="url(#ghost)" stroke="#9aa8bd" stroke-width="4" stroke-opacity="0.45"
+          transform="rotate(-7 360 500)"/>
+    <rect x="340" y="340" width="232" height="292" rx="20"
+          fill="url(#ghost)" stroke="#a8b5c8" stroke-width="4" stroke-opacity="0.55"
+          transform="rotate(-3 456 486)"/>
+  </g>
+
+  <!-- Best version: opaque, in front, holding a real picture. -->
+  <g filter="url(#cardShadow)">
+    <rect x="452" y="392" width="268" height="300" rx="22" fill="#ffffff"/>
+    <g clip-path="url(#photoClip)">
+      <rect x="470" y="410" width="232" height="232" fill="url(#sky)"/>
+      <circle cx="650" cy="452" r="26" fill="#f7d774"/>
+      <!-- Far ridge -->
+      <path d="M470 580 L538 522 L594 580 Z" fill="#4a6b84"/>
+      <path d="M590 580 L648 530 L702 580 Z" fill="#43627a"/>
+      <!-- Near peak with a snow cap -->
+      <path d="M470 586 L556 504 L644 586 Z" fill="#35556e"/>
+      <path d="M535 528 L556 504 L578 528 L565 523 L550 533 Z" fill="#f2f7fa"/>
+      <!-- Water -->
+      <rect x="470" y="580" width="232" height="62" fill="url(#water)"/>
+      <rect x="494" y="598" width="118" height="9" rx="4.5" fill="#ffffff" fill-opacity="0.55"/>
+      <rect x="540" y="619" width="132" height="9" rx="4.5" fill="#ffffff" fill-opacity="0.45"/>
+    </g>
+  </g>
+
+  <!-- Download badge -->
+  <g filter="url(#badgeShadow)">
+    <circle cx="704" cy="692" r="106" fill="#22a95c"/>
+    <!-- Solid, so the arrowhead survives down to 48px, where the badge is
+         only about nine pixels across. -->
+    <path d="M685 622 H723 V704 H768 L704 780 L640 704 H685 Z" fill="#ffffff"/>
+  </g>
+</svg>

@@ -14,7 +14,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INCLUDE_DIRS = ['src', 'icons'];
 const INCLUDE_FILES = ['manifest.json'];
 
+// Build inputs that live inside an included directory. icons/src holds the
+// SVG artwork the PNGs are cut from: Chrome never reads it, so shipping it
+// only puts editable source in every user's profile.
+const EXCLUDE_DIRS = ['icons/src'];
+
 function walk(dir, base, out) {
+  if (EXCLUDE_DIRS.includes(dir)) return out;
   for (const entry of fs.readdirSync(path.join(base, dir), { withFileTypes: true })) {
     const rel = path.posix.join(dir, entry.name);
     if (entry.isDirectory()) walk(rel, base, out);

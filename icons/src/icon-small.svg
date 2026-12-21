@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    The 16px and 32px variant. Same identity as the full mark, far less of it:
+    the ring becomes the plate's own edge, the two ghost cards collapse to one
+    sliver, and the landscape keeps a single peak and a single sun. Everything
+    that reads as texture at 512px reads as dirt at 16px.
+  -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0"   stop-color="#8fc4e8"/>
+      <stop offset="0.6" stop-color="#cfe2ec"/>
+      <stop offset="1"   stop-color="#edddb6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Plate, nearly full bleed: at 16px every pixel of margin is a wasted row.
+       Its stroke carries the blue the ring carries in the full mark. -->
+  <rect x="26" y="26" width="972" height="972" rx="226" fill="#1d2636"/>
+  <rect x="26" y="26" width="972" height="972" rx="226" fill="none"
+        stroke="#2563eb" stroke-width="52"/>
+
+  <!-- One sliver of a second card, enough to say "more than one". -->
+  <rect x="168" y="232" width="150" height="470" rx="34" fill="#8da0b8"/>
+
+  <!-- The best version -->
+  <rect x="246" y="202" width="492" height="530" rx="44" fill="#ffffff"/>
+  <path d="M290 246 h404 v300 h-404 z" fill="url(#sky)"/>
+  <circle cx="636" cy="316" r="52" fill="#f7cf5e"/>
+  <path d="M290 546 L436 330 L582 546 Z" fill="#35556e"/>
+  <path d="M400 378 L436 330 L473 378 L450 370 L425 386 Z" fill="#ffffff"/>
+  <path d="M540 546 L624 432 L694 546 Z" fill="#45667e"/>
+  <rect x="290" y="546" width="404" height="142" fill="#7fd0c0"/>
+  <rect x="290" y="594" width="404" height="24" fill="#ffffff" fill-opacity="0.5"/>
+
+  <!-- Download badge, oversized on purpose: at 16px it is three or four
+       pixels of green and that green is what tells the icon apart. -->
+  <circle cx="742" cy="742" r="234" fill="#1d2636"/>
+  <circle cx="742" cy="742" r="196" fill="#1faa57"/>
+  <!-- Solid, not stroked. At 16px a stem plus a chevron merge into a plus
+       sign; a single filled outline keeps its arrowhead. -->
+  <path d="M713 626 H771 V732 H838 L742 840 L646 732 H713 Z" fill="#ffffff"/>
+</svg>
