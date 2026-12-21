@@ -70,7 +70,7 @@
 </head>
 <body>
   <div class="copy" id="copy"></div>
-  <div class="device"><iframe id="panel" src="index.html?granted=1"></iframe></div>
+  <div class="device"><iframe id="panel"></iframe></div>
 
 <script>
 const SHOTS = {
@@ -124,6 +124,9 @@ document.getElementById('copy').innerHTML =
 const device = document.querySelector('.device');
 const frame = document.getElementById('panel');
 const H = shot.height || 744;
+// ?live=1 points the panel at a real capture from tools/live-sample.mjs.
+const live = new URLSearchParams(location.search).get('live');
+frame.src = 'index.html?granted=1' + (live ? '&live=1' : '');
 device.style.height = H + 'px';
 frame.style.height = H + 'px';
 frame.addEventListener('load', () => {

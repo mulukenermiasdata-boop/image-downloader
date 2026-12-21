@@ -101,16 +101,28 @@
     PICK_STOP: 'imgdl:pick-stop'
   };
 
+  /**
+   * A real capture from tools/live-sample.mjs, when test/preview/live-data.js
+   * was loaded before this file. It is the shipping scanner's own output from
+   * a real page, so the panel renders genuine results rather than a fixture.
+   */
+  const LIVE = (typeof window !== 'undefined' &&
+    new URLSearchParams(location.search).get('live') === '1' &&
+    window.__LIVE_SAMPLE) || null;
+
   function snapshot() {
+    const source = LIVE && Array.isArray(LIVE.candidates) && LIVE.candidates.length
+      ? LIVE
+      : { candidates: CANDIDATES, pageUrl: PAGE.url, pageTitle: PAGE.title, productSources: PRODUCT_SOURCES };
     return {
-      candidates: CANDIDATES.map((candidate) => Object.assign({
+      candidates: source.candidates.map((candidate) => Object.assign({
         width: 0, height: 0, hintWidth: 0, hintHeight: 0, displayWidth: 0, displayHeight: 0,
         bytes: 0, alt: '', title: '', nodeKey: '', svgSource: '', format: ''
       }, candidate)),
       full: true,
-      pageUrl: PAGE.url,
-      pageTitle: PAGE.title,
-      productSources: PRODUCT_SOURCES,
+      pageUrl: source.pageUrl,
+      pageTitle: source.pageTitle,
+      productSources: source.productSources || null,
       truncated: false
     };
   }
