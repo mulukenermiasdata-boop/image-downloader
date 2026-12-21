@@ -7,14 +7,14 @@ As a page loads more content, the panel can update with newly detected images. A
 If a page provides the same picture at several resolutions, Image Downloader groups those versions into one result and identifies the largest available version.
 PRODUCT PAGES
 On a product page, Image Downloader reads the product details the site already publishes for search engines, and offers to save that product's photos as one set.
-Photos are numbered in the order the store presents them and saved at the largest version the page offers, alongside a small text file recording the product title, its identifiers, and the address each photo came from.
+Each photo is saved at the largest version the page offers and numbered in the order the store lists it, alongside a small text file recording the product title, its identifiers, and the address each photo came from. Many stores publish a single photo in this data; where a store publishes several, their order is kept.
 Related products and recommendations are not included.
 WHAT IT FINDS
 Image Downloader can detect standard page images, responsive images, lazy-loaded images, CSS background images, inline graphics, full-size images linked from thumbnails, social preview images, and images added dynamically after the page loads.
 FEATURES
 
 * Automatic duplicate grouping and best-version detection
-* Product page detection, with photos saved in the store's own gallery order
+* Product page detection, with photos saved at their largest version
 * Live image grid with manual Rescan
 * Search by filename, URL, domain, or alt text
 * Filter by dimensions, format, orientation, and type
