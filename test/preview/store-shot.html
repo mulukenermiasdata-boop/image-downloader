@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<!--
+  Chrome Web Store screenshot composer. Development only, never shipped.
+
+  Renders the REAL side panel (the same generated harness page the tests drive)
+  at exactly 1280x800 beside a caption, so the store asset is a photograph of
+  the product rather than a mockup of it.
+
+    /test/preview/store-shot.html?shot=product
+    /test/preview/store-shot.html?shot=grouping
+    /test/preview/store-shot.html?shot=privacy
+
+  Capture with:
+    chrome --headless=new --screenshot=out.png --window-size=1280,800
+           --virtual-time-budget=30000 <url>
+
+  The sample product is renamed here. The fixture says "Nike Air Max 90"
+  because a trademark is a good adversarial test for slug building, but a
+  published marketing asset should not imply an association with a brand.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Store screenshot</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1280px; height: 800px; overflow: hidden; }
+  body {
+    font: 400 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; align-items: center; gap: 56px;
+    padding: 0 64px;
+    background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 42%, #fef3e8 100%);
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+  }
+  .copy { width: 560px; flex: none; }
+  .eyebrow {
+    display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: .09em;
+    text-transform: uppercase; color: #b45309;
+    background: #fef3c7; border: 1px solid #fcd34d;
+    padding: 6px 12px; border-radius: 999px; margin-bottom: 22px;
+  }
+  .eyebrow.blue { color: #1d4ed8; background: #dbeafe; border-color: #93c5fd; }
+  .eyebrow.slate { color: #334155; background: #e2e8f0; border-color: #cbd5e1; }
+  h1 { font-size: 52px; line-height: 1.07; font-weight: 800; letter-spacing: -.025em; }
+  h1 em { font-style: normal; color: #b45309; }
+  h1.blue em { color: #1d4ed8; }
+  p.sub { font-size: 21px; line-height: 1.45; color: #475569; margin-top: 20px; }
+  ul { list-style: none; margin-top: 30px; display: grid; gap: 13px; }
+  li { font-size: 17px; color: #334155; padding-left: 30px; position: relative; }
+  li::before {
+    content: ""; position: absolute; left: 0; top: 7px;
+    width: 17px; height: 17px; border-radius: 50%;
+    background: #16a34a;
+    box-shadow: inset 0 0 0 2.5px #fff, inset 0 0 0 3px #16a34a;
+  }
+  li b { font-weight: 650; color: #0f172a; }
+
+  .device { flex: none; width: 448px; height: 744px; position: relative; }
+  .device::after {
+    content: ""; position: absolute; inset: 0; border-radius: 18px;
+    box-shadow: 0 30px 70px -18px rgba(15, 23, 42, .4), 0 0 0 1px rgba(15, 23, 42, .09);
+    pointer-events: none;
+  }
+  iframe {
+    width: 448px; height: 744px; border: 0; border-radius: 18px;
+    display: block; background: #fff;
+  }
+</style>
+</head>
+<body>
+  <div class="copy" id="copy"></div>
+  <div class="device"><iframe id="panel" src="index.html?granted=1"></iframe></div>
+
+<script>
+const SHOTS = {
+  product: {
+    eyebrow: 'New in 2.1',
+    cls: '',
+    h1: 'Product pages,<br>exported <em>in order</em>.',
+    sub: 'One click saves the whole gallery the way the store presents it, each photo at the largest version the page offers.',
+    bullets: [
+      '<b>Numbered</b> in the merchant\u2019s own order, not shuffled',
+      '<b>Upgraded</b> from the resized copy to the full-size original',
+      '<b>Related products and banners</b> are left out'
+    ],
+    scroll: 0, height: 698
+  },
+  grouping: {
+    eyebrow: 'The core idea',
+    cls: 'blue',
+    h1: 'One picture,<br>not <em>six copies</em>.',
+    sub: 'Thumbnails, resized renditions and retina variants collapse into a single result, with the best version already chosen.',
+    bullets: [
+      '<b>Best</b> marks the highest-quality version found',
+      '<b>Every version</b> stays one click away',
+      '<b>Sizes, formats and weights</b> shown before you download'
+    ],
+    scroll: 0, height: 698
+  },
+  privacy: {
+    eyebrow: 'Private by design',
+    cls: 'slate',
+    h1: 'Nothing leaves<br>your <em>browser</em>.',
+    sub: 'No account, no analytics, no server. Images are read, converted and packaged entirely on your own machine.',
+    bullets: [
+      '<b>No site access</b> requested at install time',
+      '<b>Conversion and ZIP packaging</b> run locally',
+      '<b>No page or image URL</b> is ever transmitted'
+    ],
+    scroll: 0, height: 698
+  }
+};
+
+const key = new URLSearchParams(location.search).get('shot') || 'product';
+const shot = SHOTS[key] || SHOTS.product;
+
+document.getElementById('copy').innerHTML =
+  '<span class="eyebrow ' + shot.cls + '">' + shot.eyebrow + '</span>' +
+  '<h1 class="' + shot.cls + '">' + shot.h1 + '</h1>' +
+  '<p class="sub">' + shot.sub + '</p>' +
+  '<ul>' + shot.bullets.map((b) => '<li>' + b + '</li>').join('') + '</ul>';
+
+const device = document.querySelector('.device');
+const frame = document.getElementById('panel');
+const H = shot.height || 744;
+device.style.height = H + 'px';
+frame.style.height = H + 'px';
+frame.addEventListener('load', () => {
+  const doc = frame.contentDocument;
+
+  // Nudge the UI up so it stays legible at the size the store renders a
+  // screenshot. zoom re-lays-out and re-rasterises, where transform: scale
+  // would just blow up the same bitmap.
+  doc.documentElement.style.zoom = '1';
+
+  // Drop the footer tagline from the capture. It is the one line that will not
+  // sit fully inside a 1280x800 frame at this zoom, and a half-clipped line
+  // reads as a rendering fault. It also carries an em dash, which does not go
+  // into published material.
+  const tagline = doc.querySelector('.privacy');
+  if (tagline) tagline.style.display = 'none';
+
+  // The grid lazy-loads as tiles scroll in, and a virtual clock does not wait
+  // for a fetch that was never started. Force every tile to request now: a
+  // pending fetch is what holds virtual time open.
+  const forceLoad = () => {
+    doc.querySelectorAll('img').forEach((img) => {
+      img.loading = 'eager';
+      if (img.dataset && img.dataset.src && !img.src) img.src = img.dataset.src;
+    });
+  };
+
+  const apply = () => {
+    const title = doc.getElementById('product-title');
+    if (title && title.textContent !== 'Merino Wool Hoodie') {
+      title.textContent = 'Merino Wool Hoodie';
+    }
+    const grid = doc.getElementById('body') || doc.scrollingElement;
+    if (grid && shot.scroll != null) grid.scrollTop = shot.scroll;
+    forceLoad();
+  };
+
+  // The panel re-renders when the snapshot lands, which wipes a one-shot edit.
+  // Reapply on mutation rather than on a timer: a repeating timer advances the
+  // virtual clock instantly, so the capture fires before the images arrive.
+  apply();
+  new MutationObserver(apply).observe(doc.body, { childList: true, subtree: true });
+});
+</script>
+</body>
+</html>
