@@ -738,6 +738,16 @@ svg .fill { fill: currentColor; stroke: none; }
  * ------------------------------------------------------------------ */
 
 .product {
+  /* This button is the only way into product extraction, and it lives at the
+     top of a scrolling list that is routinely 50+ images long, so browsing
+     the grid used to carry it out of reach. It stays put instead.
+
+     --best-bg is translucent, so it needs an opaque layer beneath it or the
+     tiles passing underneath show through. Painting the tint over var(--bg)
+     keeps the colour identical to the non-sticky version. */
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -746,7 +756,7 @@ svg .fill { fill: currentColor; stroke: none; }
   border: 1px solid var(--border);
   border-left: 3px solid var(--best);
   border-radius: var(--radius-sm);
-  background: var(--best-bg);
+  background: linear-gradient(var(--best-bg), var(--best-bg)), var(--bg);
 }
 .product[hidden] { display: none !important; }
 
