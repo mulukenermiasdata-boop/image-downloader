@@ -144,6 +144,20 @@ with JavaScript, so fetching the HTML and grepping for `"@type":"Product"`
 reports a confident zero on stores that plainly do have it: measured here as
 0 of 8 by grep against 7 of 10 in a browser, on overlapping sets.
 
+**Most declared galleries are one photo.** The probe also reports how many
+DISTINCT images a page declares, and that number is the one that decides
+whether this feature has anything to show. Across six stores that publish the
+markup, five declare exactly one. Gymshark repeats a single URL across a
+ProductGroup and all seven of its variant nodes, which looks like an
+eight-image gallery until it is deduplicated; Death Wish, the BBC Shop, Native
+and Beardbrand publish one each. Allbirds was the only store with a real
+gallery, at four.
+
+So the honest description is the merchant's declared image at the page's best
+resolution, plus a `product.json`, plus a true ordered gallery on the stores
+that publish one. Describing it as "the whole gallery in the merchant's order"
+would oversell it on five stores in six.
+
 **The part that needs this extension.** `image` in that data is the merchant's
 own gallery, in the merchant's own order — but very often at a resized URL
 (Shopify loves `_1024x1024.jpg`). Each entry is fed back through the same

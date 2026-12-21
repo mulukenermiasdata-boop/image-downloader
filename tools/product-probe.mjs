@@ -34,8 +34,18 @@ if (!CHROME) { console.error('Chrome not found; set CHROME=/path/to/chrome'); pr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const CHECK = `(() => {
-  const out = { ld: 0, micro: 0, og: '', title: document.title.slice(0, 70), names: [] };
+  const out = { ld: 0, micro: 0, og: '', title: document.title.slice(0, 70), names: [], images: 0 };
   const PRODUCTY = /^(product|productgroup|individualproduct|productmodel)$/i;
+  const seenImages = new Set();
+  // A gallery is what decides whether the feature has anything to show, so
+  // count DISTINCT urls. Stores commonly repeat one image across every
+  // variant node, which looks like a gallery until you deduplicate it.
+  const addImages = (value, depth) => {
+    if (!value || depth > 4) return;
+    if (typeof value === 'string') { if (value.trim()) seenImages.add(value.trim()); return; }
+    if (Array.isArray(value)) { value.forEach((v) => addImages(v, depth + 1)); return; }
+    if (typeof value === 'object') addImages(value.url || value.contentUrl || '', depth + 1);
+  };
   const walk = (node, depth) => {
     if (!node || typeof node !== 'object' || depth > 6) return;
     if (Array.isArray(node)) { node.forEach((n) => walk(n, depth + 1)); return; }
@@ -44,6 +54,7 @@ const CHECK = `(() => {
       .map((s) => String(s).split(/[/:#]/).pop());
     if (types.some((s) => PRODUCTY.test(s))) {
       out.ld++;
+      addImages(node.image, 0);
       if (node.name) out.names.push(String(node.name).slice(0, 40));
     }
     for (const k of ['@graph', 'mainEntity', 'mainEntityOfPage', 'hasVariant', 'itemListElement']) {
@@ -58,6 +69,7 @@ const CHECK = `(() => {
   });
   const og = document.querySelector('meta[property="og:type"]');
   out.og = og ? (og.getAttribute('content') || '') : '';
+  out.images = seenImages.size;
   return JSON.stringify(out);
 })()`;
 
@@ -116,7 +128,8 @@ try {
       const found = r.ld > 0 || r.micro > 0;
       if (found) hit++; else miss++;
       const how = r.ld ? `json-ld x${r.ld}` : r.micro ? `microdata x${r.micro}` : `none (og:type=${r.og || '-'})`;
-      console.log(`  ${found ? 'YES' : ' - '}  ${host.padEnd(24)} ${how}${r.names.length ? '  ' + r.names[0] : ''}`);
+      const gallery = found ? `${String(r.images).padStart(2)} photo${r.images === 1 ? ' ' : 's'}` : '   -    ';
+      console.log(`  ${found ? 'YES' : ' - '}  ${host.padEnd(24)} ${gallery}  ${how.padEnd(14)}${r.names.length ? '  ' + r.names[0] : ''}`);
     } catch (err) {
       fail++;
       console.log(`  ERR  ${host.padEnd(24)} ${err.message.slice(0, 50)}`);
