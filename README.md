@@ -144,14 +144,22 @@ with JavaScript, so fetching the HTML and grepping for `"@type":"Product"`
 reports a confident zero on stores that plainly do have it: measured here as
 0 of 8 by grep against 7 of 10 in a browser, on overlapping sets.
 
-**Most declared galleries are one photo.** The probe also reports how many
-DISTINCT images a page declares, and that number is the one that decides
-whether this feature has anything to show. Across six stores that publish the
-markup, five declare exactly one. Gymshark repeats a single URL across a
-ProductGroup and all seven of its variant nodes, which looks like an
-eight-image gallery until it is deduplicated; Death Wish, the BBC Shop, Native
-and Beardbrand publish one each. Allbirds was the only store with a real
-gallery, at four.
+**Every declared gallery measured so far is one photo.** The probe also reports
+how many DISTINCT PHOTOS a page declares, and that number is the one that
+decides whether this feature has anything to show. Across the six stores
+measured that publish the markup, all six declare exactly one.
+
+Both ways of faking a gallery turned up. Gymshark repeats a single URL across a
+ProductGroup and all seven of its variant nodes, eight URLs for one photo.
+Allbirds declares four URLs that are one shoe at `&width=100`, `300`, `600` and
+`900`. Death Wish, the BBC Shop, Native and Beardbrand publish one URL each.
+
+Counting URL strings gets this wrong, and did: an earlier run of this probe
+reported Allbirds as a four-photo gallery. The probe now injects the
+extension's own `image-normalizer.js` and counts `identityKey` values, so it
+answers the same question the panel answers. Six stores, six photos. A probe
+that measures something adjacent to the product is worse than no probe,
+because its number gets written down.
 
 So the honest description is the merchant's declared image at the page's best
 resolution, plus a `product.json`, plus a true ordered gallery on the stores

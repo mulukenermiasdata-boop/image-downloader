@@ -33,16 +33,31 @@ if (!CHROME) { console.error('Chrome not found; set CHROME=/path/to/chrome'); pr
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const MODULES = ['constants', 'image-normalizer']
+  .map((f) => fs.readFileSync(path.join(process.cwd(), 'src', 'utils', f + '.js'), 'utf8'))
+  .join('\n;\n') + '\n;undefined';
+
 const CHECK = `(() => {
   const out = { ld: 0, micro: 0, og: '', title: document.title.slice(0, 70), names: [], images: 0 };
   const PRODUCTY = /^(product|productgroup|individualproduct|productmodel)$/i;
   const seenImages = new Set();
+  const seenUrls = new Set();
   // A gallery is what decides whether the feature has anything to show, so
-  // count DISTINCT urls. Stores commonly repeat one image across every
-  // variant node, which looks like a gallery until you deduplicate it.
+  // count DISTINCT PHOTOS, and let the extension's own identity key decide
+  // what distinct means. Counting URL strings is not the same question and
+  // gives the wrong answer: Allbirds declares one shoe at &width=100, 300,
+  // 600 and 900, which is four URLs and one photo. Stores also repeat a
+  // single URL across every variant node, which is the same trap inverted.
+  const identity = (url) => {
+    try { return self.IMGDL.normalizer.identityKey(url); } catch (_) { return url; }
+  };
   const addImages = (value, depth) => {
     if (!value || depth > 4) return;
-    if (typeof value === 'string') { if (value.trim()) seenImages.add(value.trim()); return; }
+    if (typeof value === 'string') {
+      const u = value.trim();
+      if (u) { seenUrls.add(u); seenImages.add(identity(u)); }
+      return;
+    }
     if (Array.isArray(value)) { value.forEach((v) => addImages(v, depth + 1)); return; }
     if (typeof value === 'object') addImages(value.url || value.contentUrl || '', depth + 1);
   };
@@ -70,6 +85,7 @@ const CHECK = `(() => {
   const og = document.querySelector('meta[property="og:type"]');
   out.og = og ? (og.getAttribute('content') || '') : '';
   out.images = seenImages.size;
+  out.urls = seenUrls.size;
   return JSON.stringify(out);
 })()`;
 
@@ -123,12 +139,14 @@ try {
     try {
       await client.send('Page.navigate', { url });
       await sleep(5000);
+      // Measure with the extension's own grouping, not a lookalike.
+      await client.send('Runtime.evaluate', { expression: MODULES, returnByValue: true });
       const { result } = await client.send('Runtime.evaluate', { expression: CHECK, returnByValue: true });
       const r = JSON.parse(result.value);
       const found = r.ld > 0 || r.micro > 0;
       if (found) hit++; else miss++;
       const how = r.ld ? `json-ld x${r.ld}` : r.micro ? `microdata x${r.micro}` : `none (og:type=${r.og || '-'})`;
-      const gallery = found ? `${String(r.images).padStart(2)} photo${r.images === 1 ? ' ' : 's'}` : '   -    ';
+      const gallery = found ? `${String(r.images).padStart(2)} photo${r.images === 1 ? ' ' : 's'} from ${String(r.urls).padStart(2)} url${r.urls === 1 ? ' ' : 's'}` : '      -        ';
       console.log(`  ${found ? 'YES' : ' - '}  ${host.padEnd(24)} ${gallery}  ${how.padEnd(14)}${r.names.length ? '  ' + r.names[0] : ''}`);
     } catch (err) {
       fail++;
