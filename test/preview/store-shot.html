@@ -90,6 +90,7 @@ const SHOTS = {
     eyebrow: 'The core idea',
     cls: 'blue',
     h1: 'One picture,<br>not <em>six copies</em>.',
+    countHeadline: (n) => 'One picture,<br>not <em>' + n + ' copies</em>.',
     sub: 'Thumbnails, resized renditions and retina variants collapse into a single result, with the best version already chosen.',
     bullets: [
       '<b>Best</b> marks the highest-quality version found',
@@ -155,9 +156,14 @@ frame.addEventListener('load', () => {
   };
 
   const apply = () => {
-    const title = doc.getElementById('product-title');
-    if (title && title.textContent !== 'Merino Wool Hoodie') {
-      title.textContent = 'Merino Wool Hoodie';
+    // Only rename the FIXTURE's product. A live capture shows the real page's
+    // real title: putting a made-up name over real data would be a lie about
+    // what the extension found.
+    if (!live) {
+      const title = doc.getElementById('product-title');
+      if (title && title.textContent !== 'Merino Wool Hoodie') {
+        title.textContent = 'Merino Wool Hoodie';
+      }
     }
     const grid = doc.getElementById('body') || doc.scrollingElement;
     if (grid && shot.scroll != null) grid.scrollTop = shot.scroll;
@@ -169,6 +175,25 @@ frame.addEventListener('load', () => {
   // virtual clock instantly, so the capture fires before the images arrive.
   apply();
   new MutationObserver(apply).observe(doc.body, { childList: true, subtree: true });
+
+  // On a live capture, say the number the page actually produced. A headline
+  // that undersells real output is as wrong as one that oversells it.
+  if (live && shot.countHeadline) {
+    const readMax = () => {
+      let max = 0;
+      doc.querySelectorAll('a, button, span').forEach((el) => {
+        const m = /^(\d+)\s+versions$/.exec((el.textContent || '').trim());
+        if (m) max = Math.max(max, Number(m[1]));
+      });
+      return max;
+    };
+    const paint = () => {
+      const n = readMax();
+      if (n > 1) document.querySelector('h1').innerHTML = shot.countHeadline(n);
+    };
+    paint();
+    new MutationObserver(paint).observe(doc.body, { childList: true, subtree: true });
+  }
 });
 </script>
 </body>
