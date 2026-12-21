@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<!--
+  Chrome Web Store promo tile composer. Development only, never shipped.
+
+    /test/preview/promo-tile.html?tile=small     440x280
+    /test/preview/promo-tile.html?tile=marquee  1400x560
+
+  Capture with tools/capture.mjs at the matching size.
+
+  A tile is displayed small, sometimes at half size in a browse grid, so it
+  carries a wordmark and one claim rather than a picture of the UI. The
+  palette is taken from the shipping icon so the tile and the icon read as
+  one thing in a list.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Promo tile</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font: 400 16px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #4b3fe0;
+    color: #fff;
+    -webkit-font-smoothing: antialiased;
+    display: flex; align-items: center; justify-content: center;
+  }
+  /* A wash of the icon's amber in one corner, so the tile is not a flat block. */
+  .bg {
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(120% 95% at 108% 112%, rgba(251, 191, 36, .42) 0%, rgba(251, 191, 36, 0) 58%),
+      radial-gradient(90% 80% at -8% -12%, rgba(255, 255, 255, .20) 0%, rgba(255, 255, 255, 0) 60%),
+      linear-gradient(140deg, #5a4bf0 0%, #4b3fe0 46%, #3c31c4 100%);
+  }
+  .wrap { position: relative; display: flex; align-items: center; }
+  .chip {
+    display: grid; place-items: center; flex: none;
+    background: rgba(255, 255, 255, .97);
+    box-shadow: 0 12px 28px rgba(15, 12, 60, .38);
+  }
+  img.icon { display: block; border-radius: 21%; }
+  .name { font-weight: 800; letter-spacing: -.02em; line-height: 1.04; }
+  .name .best { color: #fbbf24; display: block; }
+  .rule { background: rgba(255, 255, 255, .26); }
+  .claim { color: #dcd8ff; font-weight: 500; }
+
+  /* 440x280 */
+  body.small .wrap { flex-direction: column; text-align: center; gap: 16px; padding: 0 26px; }
+  body.small img.icon { width: 62px; height: 62px; }
+  body.small .chip { width: 86px; height: 86px; border-radius: 22px; }
+  body.small .name { font-size: 33px; }
+  body.small .rule { width: 54px; height: 3px; border-radius: 2px; margin: 9px auto 7px; }
+  body.small .claim { font-size: 14.5px; }
+
+  /* 1400x560 */
+  body.marquee .wrap { gap: 52px; padding: 0 80px; }
+  body.marquee img.icon { width: 166px; height: 166px; }
+  body.marquee .chip { width: 224px; height: 224px; border-radius: 52px; }
+  body.marquee .name { font-size: 82px; }
+  body.marquee .rule { width: 92px; height: 5px; border-radius: 3px; margin: 20px 0 18px; }
+  body.marquee .claim { font-size: 27px; }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="wrap">
+  <div class="chip"><img class="icon" src="/icons/icon128.png" alt=""></div>
+  <div>
+    <div class="name">Image Downloader<span class="best">Best Quality</span></div>
+    <div class="rule"></div>
+    <div class="claim">Every version found. The best one saved.</div>
+  </div>
+</div>
+<script>
+  const tile = new URLSearchParams(location.search).get('tile') === 'marquee' ? 'marquee' : 'small';
+  document.body.className = tile;
+</script>
+</body>
+</html>
