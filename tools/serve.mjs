@@ -161,6 +161,23 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   let pathname = decodeURIComponent(url.pathname);
 
+  // POST /report — lets a headless harness hand back its results. Chrome's
+  // --dump-dom fires when the page settles, which races any check that waits
+  // on real network I/O, so the result is reported here instead of being read
+  // out of the DOM. Written to REPORT_FILE when set, always echoed to stdout.
+  if (pathname === '/report' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; if (body.length > 1e6) req.destroy(); });
+    req.on('end', () => {
+      console.log('\n----- report -----\n' + body + '\n----- end report -----');
+      if (process.env.REPORT_FILE) {
+        try { fs.writeFileSync(process.env.REPORT_FILE, body); } catch (_) { /* best effort */ }
+      }
+      res.writeHead(204, { 'Access-Control-Allow-Origin': '*' }).end();
+    });
+    return;
+  }
+
   // /mock/img/foo.jpg?sig=avif  -> AVIF magic bytes served with a LYING
   // Content-Type, so the ZIP packager's sniffing can be tested end to end.
   const sig = url.searchParams.get('sig');

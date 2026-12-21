@@ -491,6 +491,12 @@
       out = out.replace(/[-_.](\d{2,5})w$/i, (match, w) => (plausible(+w) ? '' : match));
       out = out.replace(/@\d+(?:\.\d+)?x$/i, '');
       out = out.replace(/[-_.]scaled$/i, '');
+      // Amazon media: "71abc._AC_SX679_" -> "71abc". That trailing run of
+      // underscore-separated codes is pure rendering, but at least one of them
+      // must carry a dimension (SX679, SL1500, QL70) before the run is dropped,
+      // so an ordinary name ending in "._foo_bar_" is left alone.
+      out = out.replace(/\.((?:_[a-z][a-z0-9]*)+)_$/i, (match, run) =>
+        /_[a-z]{1,3}\d{2,4}(?:_|$)/i.test(run) ? '' : match);
       out = out.replace(/[-_.]e\d{10,}$/i, ''); // WordPress "edited" stamp
       // Only drop a size word when a meaningful name remains.
       const shortened = out.replace(sizeWordRe, '');

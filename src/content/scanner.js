@@ -26,7 +26,8 @@
     byNode: new Map(),       // nodeKey -> Set<url>
     revision: 0,
     scanning: false,
-    scanQueued: null
+    scanQueued: null,
+    productSources: null
   };
 
   function nodeKeyFor(element) {
@@ -361,6 +362,96 @@
     }
   }
 
+  /* ------------------------------------------------------------------ *
+   * Product structured data
+   * ------------------------------------------------------------------ */
+
+  /** Caps so a hostile page cannot make the payload enormous. */
+  const PRODUCT_LIMITS = { LD_SCRIPTS: 20, MICRODATA_ITEMS: 5, PROP_VALUES: 80 };
+
+  /** Read one `[itemprop]` element the way the microdata spec says to. */
+  function itemPropValue(element) {
+    const tag = element.tagName;
+    const content = element.getAttribute('content');
+    if (content) return content;
+    // Using the live properties rather than getAttribute resolves relative URLs.
+    if (tag === 'IMG' || tag === 'SOURCE' || tag === 'AUDIO' || tag === 'VIDEO') return element.src || '';
+    if (tag === 'A' || tag === 'AREA' || tag === 'LINK') return element.href || '';
+    if (tag === 'OBJECT') return element.data || '';
+    if (tag === 'TIME') return element.getAttribute('datetime') || element.textContent || '';
+    return (element.textContent || '').trim();
+  }
+
+  /**
+   * Raw product markup, gathered but deliberately NOT interpreted here: the
+   * panel owns parsing (see src/utils/product-extractor.js), which keeps this
+   * content script free of that dependency and keeps every injection small.
+   */
+  function collectProductSources() {
+    const sources = { ldJson: [], microdata: [], meta: {} };
+
+    try {
+      const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+      for (let i = 0; i < scripts.length && sources.ldJson.length < PRODUCT_LIMITS.LD_SCRIPTS; i++) {
+        const text = scripts[i].textContent;
+        if (text && text.trim()) sources.ldJson.push(text);
+      }
+    } catch (_) { /* structured data is optional */ }
+
+    try {
+      const scopes = document.querySelectorAll('[itemscope][itemtype*="Product" i]');
+      for (let i = 0; i < scopes.length && sources.microdata.length < PRODUCT_LIMITS.MICRODATA_ITEMS; i++) {
+        const scope = scopes[i];
+        const props = {};
+        for (const node of scope.querySelectorAll('[itemprop]')) {
+          // Skip properties belonging to a nested item (an Offer, a Review):
+          // those are read from the node they belong to, not hoisted here.
+          const owner = node.parentElement && node.parentElement.closest('[itemscope]');
+          if (owner && owner !== scope && scope.contains(owner)) continue;
+          const name = node.getAttribute('itemprop');
+          if (!name) continue;
+          const value = itemPropValue(node);
+          if (!value) continue;
+          const list = props[name] || (props[name] = []);
+          if (list.length < PRODUCT_LIMITS.PROP_VALUES) list.push(value);
+        }
+        // Offers sit in a nested scope; lift just the fields we need.
+        const offer = scope.querySelector('[itemscope][itemtype*="Offer" i]');
+        if (offer) {
+          for (const key of ['price', 'priceCurrency', 'availability']) {
+            if (props[key]) continue;
+            const node = offer.querySelector('[itemprop="' + key + '"]');
+            const value = node ? itemPropValue(node) : '';
+            if (value) props[key] = [value];
+          }
+        }
+        if (Object.keys(props).length) sources.microdata.push({ props });
+      }
+    } catch (_) { /* microdata is optional */ }
+
+    try {
+      const wanted = [
+        'og:type', 'og:title', 'og:description', 'og:image', 'og:price:amount',
+        'og:price:currency', 'og:availability', 'og:brand',
+        'product:price:amount', 'product:price:currency', 'product:availability',
+        'product:brand', 'product:retailer_item_id'
+      ];
+      for (const meta of document.querySelectorAll('meta[property], meta[name]')) {
+        const key = (meta.getAttribute('property') || meta.getAttribute('name') || '').toLowerCase();
+        if (!wanted.includes(key)) continue;
+        const content = meta.getAttribute('content');
+        if (!content) continue;
+        const list = sources.meta[key] || (sources.meta[key] = []);
+        if (list.length < PRODUCT_LIMITS.PROP_VALUES) list.push(content);
+      }
+    } catch (_) { /* meta is optional */ }
+
+    if (!sources.ldJson.length && !sources.microdata.length && !Object.keys(sources.meta).length) {
+      return null;
+    }
+    return sources;
+  }
+
   /**
    * Resource timing tells us what the browser *actually* loaded — including
    * images injected by scripts and never attached to the DOM — plus real byte
@@ -451,6 +542,9 @@
 
       collectMeta();
       collectPerformance();
+      // Structured data is cheap to re-read and can appear late (SPAs render
+      // the product JSON-LD after the first paint), so refresh it every scan.
+      state.productSources = collectProductSources();
       return snapshot(true);
     } finally {
       state.scanning = false;
@@ -476,6 +570,7 @@
       total: state.candidates.size,
       pageUrl: location.href,
       pageTitle: document.title || '',
+      productSources: state.productSources,
       truncated: state.candidates.size >= LIMITS.MAX_CANDIDATES
     };
   }

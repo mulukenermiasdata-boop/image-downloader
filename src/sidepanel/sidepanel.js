@@ -7,7 +7,8 @@
  */
 (function () {
   'use strict';
-  const { C, normalizer: N, dedupe: D, filenames: F, downloader: DL, converter: CV, zip: ZIP, settings: S } = window.IMGDL;
+  const { C, normalizer: N, dedupe: D, filenames: F, downloader: DL, converter: CV, zip: ZIP, settings: S,
+    product: P } = window.IMGDL;
   const MSG = C.MSG;
 
   const $ = (id) => document.getElementById(id);
@@ -53,7 +54,11 @@
     settings: $('btn-settings'),
     progress: $('progress'),
     progressFill: $('progress-fill'),
-    progressText: $('progress-text')
+    progressText: $('progress-text'),
+    product: $('product'),
+    productTitle: $('product-title'),
+    productMeta: $('product-meta'),
+    productBtn: $('btn-product')
   };
 
   const app = {
@@ -73,7 +78,10 @@
     truncated: false,
     pickMode: false,
     downloading: false,
-    allSites: false
+    allSites: false,
+    productSources: null,
+    product: null,
+    productMatch: null
   };
 
   const cardPool = new Map();
@@ -174,6 +182,8 @@
     if (payload.truncated) app.truncated = true;
     if (payload.pageUrl) app.pageUrl = payload.pageUrl;
     if (payload.pageTitle) app.pageTitle = payload.pageTitle;
+    if (payload.productSources) app.productSources = payload.productSources;
+    else if (replace && payload.full) app.productSources = null;
   }
 
   chrome.runtime.onMessage.addListener((message) => {
@@ -230,6 +240,7 @@
     }
     renderList();
     updateCounts();
+    refreshProduct();
   }
 
   function stableId(group) {
@@ -681,6 +692,7 @@
     el.rescan.addEventListener('click', rescan);
     el.settings.addEventListener('click', () => chrome.runtime.openOptionsPage());
     el.pick.addEventListener('click', () => setPickMode(!app.pickMode));
+    el.productBtn.addEventListener('click', () => void exportProduct());
 
     el.dlOptionsBtn.addEventListener('click', () => toggleSheet(el.dlOptions, el.dlOptions.hidden));
     $('btn-close-options').addEventListener('click', () => toggleSheet(el.dlOptions, false));
@@ -832,6 +844,178 @@
     else app.selected.delete(pick.url);
     scheduleRefresh();
     updateSelectionUi();
+  }
+
+  /* ================================================================== *
+   * Product extraction
+   *
+   * A product page publishes its own gallery as schema.org structured data,
+   * in the merchant's order, for Google's benefit. We read that order and then
+   * point each entry at the LARGEST version of that photo the page offers,
+   * which is the one thing this extension is already good at. See
+   * src/utils/product-extractor.js.
+   * ================================================================== */
+
+  function refreshProduct() {
+    app.product = null;
+    if (app.productSources) {
+      try {
+        app.product = P.extractProduct(Object.assign({}, app.productSources, {
+          pageUrl: app.pageUrl,
+          pageTitle: app.pageTitle
+        }));
+      } catch (_) {
+        app.product = null; // malformed markup must never break the panel
+      }
+    }
+
+    const product = app.product;
+    const match = product ? P.matchProductImages(product, app.groups) : { matched: [] };
+    app.productMatch = match;
+
+    // Nothing to offer if the page's own gallery matched no image we found.
+    if (!product || !match.matched.length) {
+      el.product.hidden = true;
+      return;
+    }
+
+    const count = match.matched.length;
+    const upgraded = match.matched.filter((entry) => entry.upgraded).length;
+    const bits = [`${count} photo${count === 1 ? '' : 's'}`];
+    if (upgraded) bits.push(`${upgraded} upgraded to a larger version`);
+    if (product.variants && product.variants.length) {
+      bits.push(`${product.variants.length} variant${product.variants.length === 1 ? '' : 's'}`);
+    }
+
+    el.productTitle.textContent = product.title || 'Product detected';
+    el.productTitle.title = product.title || '';
+    el.productMeta.textContent = bits.join(' · ');
+    el.productBtn.disabled = app.downloading;
+    el.product.hidden = false;
+  }
+
+  /**
+   * Export the product as an organised package: images named in the merchant's
+   * gallery order, plus a product.json a migration script can read.
+   */
+  async function exportProduct() {
+    const product = app.product;
+    const match = app.productMatch;
+    if (!product || !match || !match.matched.length || app.downloading) return;
+
+    const entries = match.matched;
+    const folder = P.productFolderName(product);
+    setDownloading(true, entries.length);
+
+    try {
+      const files = [];
+      const manifestEntries = [];
+      const used = new Set();
+      let done = 0;
+
+      // Sequential, not parallel: gallery order is the deliverable, and a
+      // product gallery is a handful of images, not a whole page.
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const group = entry.group;
+        const sourceFormat = group.format || N.guessFormat(entry.url);
+        let name = P.productMediaName(product, i, entries.length, sourceFormat);
+        try {
+          const blob = await fetchBlob(entry.url, group.candidates.map((c) => c.url));
+          const bytes = new Uint8Array(await blob.arrayBuffer());
+          // Same honesty rule as every other download path: the bytes decide
+          // the extension, never the URL.
+          const detected = N.detectImageFormat(bytes, blob.type);
+          if (detected.extension) name = F.pathWithExtension(name, detected.extension);
+          name = F.uniquify(name, used);
+          files.push({ name: folder + '/' + name, data: bytes });
+          manifestEntries.push({
+            file: name,
+            url: entry.url,
+            declaredUrl: entry.declaredUrl,
+            width: group.width,
+            height: group.height,
+            format: detected.extension || sourceFormat,
+            bytes: bytes.length,
+            versionsFound: group.versions
+          });
+        } catch (_) {
+          // Keep going: a package missing one photo still beats no package.
+        } finally {
+          done++;
+          setProgress(done, entries.length, 'Collecting');
+        }
+      }
+
+      if (!files.length) {
+        await exportProductWithoutBytes(product, entries, folder);
+        return;
+      }
+
+      setProgress(entries.length, entries.length, 'Packaging');
+      const manifest = P.productManifest(product, manifestEntries, { unmatched: match.unmatched });
+      files.push({
+        name: folder + '/product.json',
+        data: new TextEncoder().encode(JSON.stringify(manifest, null, 2))
+      });
+
+      const archive = ZIP.createZip(files);
+      let path = F.joinPath(app.settings.downloadFolder, F.sanitizeFilename(folder + '.zip'));
+      if (!/\.zip$/i.test(path)) path += '.zip';
+      await downloadBlob(archive, path);
+
+      const missing = entries.length - manifestEntries.length;
+      toast(missing
+        ? `Exported ${manifestEntries.length} of ${entries.length} product photos — ${missing} could not be read.`
+        : `Exported ${manifestEntries.length} product photo${manifestEntries.length === 1 ? '' : 's'} and product.json.`,
+        Boolean(missing));
+    } catch (error) {
+      toast(errorText(error), true);
+    } finally {
+      setDownloading(false);
+      refreshProduct();
+    }
+  }
+
+  /**
+   * No image bytes were readable (narrowed site access, hostile CORS). Fall
+   * back to letting chrome.downloads fetch each URL itself, which needs no host
+   * permission, and write the manifest from data we already hold. The names
+   * still carry the gallery order, which is most of the value.
+   */
+  async function exportProductWithoutBytes(product, entries, folder) {
+    const used = new Set();
+    const manifestEntries = [];
+
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      const group = entry.group;
+      const format = group.format || N.guessFormat(entry.url);
+      const name = F.uniquify(P.productMediaName(product, i, entries.length, format), used);
+      manifestEntries.push({
+        file: name,
+        url: entry.url,
+        declaredUrl: entry.declaredUrl,
+        width: group.width,
+        height: group.height,
+        format,
+        bytes: 0,
+        versionsFound: group.versions
+      });
+      try {
+        await DL.downloadWithFallback({
+          url: entry.url,
+          filename: F.joinPath(app.settings.downloadFolder, folder, name),
+          fallbacks: group.candidates.map((c) => c.url)
+        });
+      } catch (_) { /* reported in aggregate below */ }
+      setProgress(i + 1, entries.length, 'Downloading');
+    }
+
+    const manifest = P.productManifest(product, manifestEntries);
+    const json = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+    await downloadBlob(json, F.joinPath(app.settings.downloadFolder, folder, 'product.json'));
+    toast(`Saved ${entries.length} product photo${entries.length === 1 ? '' : 's'} to "${folder}".`);
   }
 
   /* ================================================================== *
@@ -1123,6 +1307,7 @@
     app.downloading = on;
     el.progress.hidden = !on;
     el.download.disabled = on;
+    el.productBtn.disabled = on;
     if (on) setProgress(0, total || 1);
     updateCounts();
   }

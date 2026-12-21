@@ -728,3 +728,61 @@ svg .fill { fill: currentColor; stroke: none; }
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* ------------------------------------------------------------------ *
+ * Product banner
+ *
+ * Shown only when the page publishes schema.org Product data. It sits above
+ * the grid rather than replacing it: the grid is still the product, and a
+ * mis-detected product must never hide the images.
+ * ------------------------------------------------------------------ */
+
+.product {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--best);
+  border-radius: var(--radius-sm);
+  background: var(--best-bg);
+}
+.product[hidden] { display: none !important; }
+
+.product-text { min-width: 0; flex: 1; }
+
+.product-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  /* A long product name must not push the button off the panel. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.product-meta {
+  margin: 1px 0 0;
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-btn {
+  flex: none;
+  height: 28px;
+  padding: 0 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--accent-fg);
+  background: var(--best);
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.product-btn:hover { filter: brightness(1.08); }
+.product-btn:disabled { opacity: .55; cursor: default; filter: none; }

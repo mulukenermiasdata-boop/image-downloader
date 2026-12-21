@@ -19,12 +19,12 @@ sandbox.self = sandbox;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-for (const file of ['constants', 'image-normalizer', 'duplicate-detector', 'filenames', 'settings', 'converter', 'zip', 'downloader']) {
+for (const file of ['constants', 'image-normalizer', 'duplicate-detector', 'filenames', 'product-extractor', 'settings', 'converter', 'zip', 'downloader']) {
   const source = fs.readFileSync(path.join(root, 'src', 'utils', `${file}.js`), 'utf8');
   vm.runInContext(source, sandbox, { filename: `src/utils/${file}.js` });
 }
 
-const { normalizer: N, dedupe: D, filenames: F, zip: Z, downloader: DL, converter: CV, C } = sandbox.IMGDL;
+const { normalizer: N, dedupe: D, filenames: F, zip: Z, downloader: DL, converter: CV, product: P, C } = sandbox.IMGDL;
 
 let passed = 0;
 const failures = [];
@@ -1039,6 +1039,294 @@ describe('release audit: service worker loads and classifies access errors');
   fire('startup');
   eq(calls.menus.length, 5, 'context menus are recreated on browser startup');
 }
+
+/* ------------------------------------------------------------------ */
+describe('product: JSON-LD parsing');
+deepEq(P.parseLdJson('not json'), [], 'malformed JSON-LD is ignored, not thrown');
+deepEq(P.parseLdJson(''), [], 'empty script body');
+eq(P.parseLdJson('{"@type":"Product"}').length, 1, 'single object');
+eq(P.parseLdJson('[{"@type":"Product"},{"@type":"Offer"}]').length, 2, 'array body is spread');
+eq(P.parseLdJson('<!--{"@type":"Product"}-->').length, 1, 'HTML-comment wrapper is unwrapped');
+eq(P.parseLdJson('"a string"').length, 0, 'a bare string is not a node');
+eq(P.parseLdJson('{"a":"' + 'x'.repeat(600 * 1024) + '"}').length, 0, 'oversized block is skipped');
+
+deepEq(P.typesOf({ '@type': 'Product' }), ['product'], 'plain type');
+deepEq(P.typesOf({ '@type': ['Product', 'Vehicle'] }), ['product', 'vehicle'], 'array type');
+deepEq(P.typesOf({ '@type': 'http://schema.org/Product' }), ['product'], 'full URL type');
+deepEq(P.typesOf({ '@type': 'schema:Product' }), ['product'], 'prefixed type');
+deepEq(P.typesOf({}), [], 'no type at all');
+
+/* ------------------------------------------------------------------ */
+describe('product: finding the page subject');
+{
+  const graph = P.parseLdJson(JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'Product', name: 'Breadcrumb trap' }] },
+      { '@type': 'Product', name: 'Real Product' }
+    ]
+  }));
+  const found = P.collectProductNodes(graph);
+  eq(found.length, 1, '@graph is walked but itemListElement is not');
+  eq(found[0].name, 'Real Product', 'the page subject wins over a breadcrumb');
+}
+{
+  const nodes = P.parseLdJson(JSON.stringify({
+    '@type': 'Product', name: 'Main',
+    isRelatedTo: [{ '@type': 'Product', name: 'Upsell' }],
+    isSimilarTo: { '@type': 'Product', name: 'Similar' }
+  }));
+  const found = P.collectProductNodes(nodes);
+  eq(found.length, 1, 'related and similar products are never collected');
+}
+{
+  // A cyclic graph must not hang the walker.
+  const a = { '@type': 'Product', name: 'Cyclic' };
+  a.mainEntity = a;
+  eq(P.collectProductNodes([a]).length, 1, 'a self-referencing node terminates');
+}
+
+/* ------------------------------------------------------------------ */
+describe('product: schema.org field shapes');
+deepEq(P.normalizeImageList('https://x.com/a.jpg'), ['https://x.com/a.jpg'], 'image as a string');
+deepEq(P.normalizeImageList({ '@type': 'ImageObject', url: 'https://x.com/b.jpg' }),
+  ['https://x.com/b.jpg'], 'image as an ImageObject');
+deepEq(P.normalizeImageList({ contentUrl: 'https://x.com/c.jpg' }), ['https://x.com/c.jpg'],
+  'ImageObject using contentUrl');
+deepEq(P.normalizeImageList(['https://x.com/1.jpg', { url: 'https://x.com/2.jpg' }, 'https://x.com/1.jpg']),
+  ['https://x.com/1.jpg', 'https://x.com/2.jpg'], 'mixed array, deduped, order preserved');
+eq(P.normalizeImageList(null).length, 0, 'missing image');
+
+deepEq(P.offerFrom({ price: 129, priceCurrency: 'USD', availability: 'https://schema.org/InStock' }),
+  { price: '129', currency: 'USD', availability: 'in stock' }, 'single offer');
+deepEq(P.offerFrom([{ priceCurrency: 'GBP' }, { price: '9.99' }]),
+  { price: '9.99', currency: 'GBP', availability: '' }, 'fields taken across an offer array');
+eq(P.offerFrom({ '@type': 'AggregateOffer', lowPrice: '20.00' }).price, '20.00',
+  'AggregateOffer falls back to lowPrice');
+eq(P.offerFrom({ availability: 'OutOfStock' }).availability, 'out of stock',
+  'bare availability token is normalized');
+eq(P.offerFrom({ availability: 'https://schema.org/PreOrder' }).availability, 'pre-order',
+  'PreOrder');
+eq(P.offerFrom(undefined).price, '', 'no offers at all');
+
+/* ------------------------------------------------------------------ */
+describe('product: extraction end to end');
+const SHOPIFY_LD = JSON.stringify({
+  '@context': 'https://schema.org/',
+  '@type': 'Product',
+  name: 'Merino Wool Hoodie',
+  description: '  Soft   midweight hoodie. ',
+  sku: 'MWH-001',
+  brand: { '@type': 'Brand', name: 'Northfell' },
+  image: [
+    '//cdn.shop.com/files/hoodie-front_1024x1024.jpg',
+    '//cdn.shop.com/files/hoodie-back_1024x1024.jpg'
+  ],
+  offers: { '@type': 'Offer', price: '129.00', priceCurrency: 'USD', availability: 'https://schema.org/InStock' }
+});
+{
+  const product = P.extractProduct({
+    ldJson: [SHOPIFY_LD],
+    pageUrl: 'https://shop.com/products/merino-wool-hoodie',
+    pageTitle: 'Merino Wool Hoodie - Northfell'
+  });
+  eq(product.title, 'Merino Wool Hoodie', 'title');
+  eq(product.description, 'Soft midweight hoodie.', 'description whitespace collapsed');
+  eq(product.brand, 'Northfell', 'brand flattened from a Brand node');
+  eq(product.sku, 'MWH-001', 'sku');
+  eq(product.price, '129.00', 'price kept as published');
+  eq(product.currency, 'USD', 'currency');
+  eq(product.availability, 'in stock', 'availability');
+  eq(product.imageCount, 2, 'two gallery images');
+  eq(product.images[0], 'https://cdn.shop.com/files/hoodie-front_1024x1024.jpg',
+    'protocol-relative gallery URL resolved against the page');
+  eq(product.dataSource, 'json-ld', 'records which standard it came from');
+}
+eq(P.extractProduct({ ldJson: ['{"@type":"Article","headline":"A post"}'] }), null,
+  'an article page is not a product page');
+eq(P.extractProduct({}), null, 'a page with no structured data at all');
+eq(P.extractProduct({ ldJson: ['{"@type":"Product","image":"https://x.com/a.jpg"}'],
+  pageTitle: 'Fallback Title' }).title, 'Fallback Title',
+  'a nameless product borrows the page title');
+
+/* ------------------------------------------------------------------ */
+describe('product: ProductGroup variants');
+{
+  const product = P.extractProduct({
+    ldJson: [JSON.stringify({
+      '@type': 'ProductGroup',
+      name: 'Canvas Tote',
+      image: ['https://cdn.shop.com/tote-main.jpg'],
+      hasVariant: [
+        { '@type': 'Product', name: 'Canvas Tote / Navy', sku: 'CT-NVY', offers: { price: '45' },
+          image: ['https://cdn.shop.com/tote-navy.jpg'] },
+        { '@type': 'Product', name: 'Canvas Tote / Sand', sku: 'CT-SND',
+          image: ['https://cdn.shop.com/tote-sand.jpg'] }
+      ]
+    })],
+    pageUrl: 'https://shop.com/products/canvas-tote'
+  });
+  eq(product.title, 'Canvas Tote', 'the group is the page subject, not a variant');
+  eq(product.variants.length, 2, 'both variants captured');
+  eq(product.variants[0].sku, 'CT-NVY', 'variant sku');
+  eq(product.variants[0].price, '45', 'variant price');
+  eq(product.imageCount, 3, 'variant photos join the gallery');
+  eq(product.images[0], 'https://cdn.shop.com/tote-main.jpg', 'group photo stays first');
+}
+
+/* ------------------------------------------------------------------ */
+describe('product: microdata and Open Graph fallbacks');
+{
+  const product = P.fromMicrodata({ props: {
+    name: ['Cast Iron Skillet'], sku: ['CIS-12'], price: ['39.95'], priceCurrency: ['USD'],
+    availability: ['http://schema.org/InStock'], image: ['https://x.com/skillet.jpg']
+  } });
+  eq(product.title, 'Cast Iron Skillet', 'microdata title');
+  eq(product.availability, 'in stock', 'microdata availability');
+  eq(product.dataSource, 'microdata', 'microdata source label');
+}
+eq(P.fromMicrodata({ props: {} }), null, 'empty microdata is not a product');
+{
+  const product = P.fromMeta({
+    'og:type': ['product'], 'og:title': ['OG Widget'],
+    'product:price:amount': ['12.00'], 'product:price:currency': ['EUR'],
+    'og:image': ['https://x.com/og.jpg']
+  });
+  eq(product.title, 'OG Widget', 'og:title');
+  eq(product.currency, 'EUR', 'product:price:currency');
+  eq(product.dataSource, 'open-graph', 'open-graph source label');
+}
+eq(P.fromMeta({ 'og:type': ['website'], 'og:title': ['A Blog'] }), null,
+  'og:type=website is not a product');
+
+{
+  const merged = P.mergeProducts(
+    { title: 'Primary', sku: '', images: ['https://x.com/1.jpg'], variants: [] },
+    { title: 'Fallback', sku: 'FROM-FALLBACK', images: ['https://x.com/2.jpg'], variants: [] }
+  );
+  eq(merged.title, 'Primary', 'the better source is never overwritten');
+  eq(merged.sku, 'FROM-FALLBACK', 'but gaps are filled');
+  // A gallery is one fact. Accumulating across sources put the Open Graph
+  // share card into the exported product gallery; a real storefront page
+  // caught it, so this is pinned here too.
+  deepEq(merged.images, ['https://x.com/1.jpg'],
+    'a weaker source never adds to a gallery the better source already supplied');
+}
+{
+  const merged = P.mergeProducts(
+    { title: 'Primary', images: [], variants: [] },
+    { title: 'Fallback', images: ['https://x.com/only.jpg'], variants: [] }
+  );
+  deepEq(merged.images, ['https://x.com/only.jpg'],
+    'but a fallback gallery is used when the better source listed none');
+}
+{
+  // The exact shape that failed: JSON-LD names the gallery, Open Graph names
+  // the share card. The share card must not become a product photo.
+  const product = P.extractProduct({
+    ldJson: ['{"@type":"Product","name":"Hoodie","image":["https://cdn.shop.com/front.jpg"]}'],
+    meta: { 'og:type': ['product'], 'og:title': ['Hoodie'],
+      'og:image': ['https://cdn.shop.com/social-share_1200x630.jpg'] },
+    pageUrl: 'https://shop.com/p/hoodie'
+  });
+  deepEq(product.images, ['https://cdn.shop.com/front.jpg'],
+    'the og:image share card stays out of the product gallery');
+}
+
+/* ------------------------------------------------------------------ */
+describe('product: gallery matched to the best version found (the point)');
+{
+  // The merchant's structured data names the 1024px renditions; the page also
+  // offers 2048px. The export must use the merchant's ORDER and the page's
+  // best RESOLUTION.
+  const groups = D.groupCandidates([
+    { url: 'https://cdn.shop.com/files/hoodie-front_1024x1024.jpg', source: 'img', domOrder: 0 },
+    { url: 'https://cdn.shop.com/files/hoodie-front_2048x2048.jpg', source: 'srcset', domOrder: 1 },
+    { url: 'https://cdn.shop.com/files/hoodie-back_1024x1024.jpg', source: 'img', domOrder: 2 },
+    { url: 'https://cdn.shop.com/files/hoodie-back_2048x2048.jpg', source: 'srcset', domOrder: 3 },
+    { url: 'https://cdn.shop.com/files/unrelated-banner.jpg', source: 'css', domOrder: 4 }
+  ]);
+  const product = P.extractProduct({ ldJson: [SHOPIFY_LD], pageUrl: 'https://shop.com/p/hoodie' });
+  const { matched, unmatched } = P.matchProductImages(product, groups);
+
+  eq(matched.length, 2, 'both gallery entries matched a group');
+  eq(unmatched.length, 0, 'nothing unresolved');
+  eq(matched[0].url, 'https://cdn.shop.com/files/hoodie-front_2048x2048.jpg',
+    'entry 1 upgraded from the declared 1024 to the 2048 the page offers');
+  eq(matched[1].url, 'https://cdn.shop.com/files/hoodie-back_2048x2048.jpg',
+    'entry 2 upgraded too');
+  eq(matched[0].declaredUrl, 'https://cdn.shop.com/files/hoodie-front_1024x1024.jpg',
+    'the URL the merchant declared is preserved for the manifest');
+  ok(matched[0].upgraded, 'the upgrade is flagged');
+  eq(matched[0].group.versions, 2, 'the group knows it holds two versions');
+  ok(!matched.some((m) => m.url.includes('unrelated-banner')),
+    'page furniture is not pulled into the product gallery');
+}
+{
+  const groups = D.groupCandidates([
+    { url: 'https://cdn.shop.com/a.jpg', source: 'img', domOrder: 0 }
+  ]);
+  const product = { images: ['https://cdn.shop.com/a.jpg', 'https://other.com/missing.jpg'] };
+  const { matched, unmatched } = P.matchProductImages(product, groups);
+  eq(matched.length, 1, 'an image the scanner never saw does not fabricate an entry');
+  deepEq(unmatched, ['https://other.com/missing.jpg'], 'it is reported as unresolved instead');
+}
+deepEq(P.matchProductImages(null, []), { matched: [], unmatched: [] }, 'no product -> empty result');
+
+/* ------------------------------------------------------------------ */
+describe('product: export naming and manifest');
+{
+  const product = { title: 'Merino Wool Hoodie', sku: 'MWH-001' };
+  eq(P.productMediaName(product, 0, 2, 'jpg'), '01-merino-wool-hoodie.jpg', 'first file is 01');
+  eq(P.productMediaName(product, 9, 12, 'webp'), '10-merino-wool-hoodie.webp', 'tenth file');
+  eq(P.productMediaName(product, 0, 120, 'jpg'), '001-merino-wool-hoodie.jpg',
+    'padding widens for a gallery of 100+');
+  eq(P.productMediaName(product, 1, 3, '.png'), '02-merino-wool-hoodie.png',
+    'a leading dot on the extension is tolerated');
+  ok(!/[\\/:*?"<>|]/.test(P.productMediaName({ title: 'A/B: "test"?' }, 0, 1, 'jpg')),
+    'path separators and reserved characters never reach the filename');
+}
+{
+  const product = {
+    title: 'Merino Wool Hoodie', brand: 'Northfell', sku: 'MWH-001',
+    description: 'Soft midweight hoodie.', price: '129.00', currency: 'USD',
+    availability: 'in stock', pageUrl: 'https://shop.com/p/hoodie', dataSource: 'json-ld',
+    variants: [{ name: 'Navy', sku: 'CT-NVY', price: '45', images: [] }]
+  };
+  const manifest = P.productManifest(product, [
+    { file: '01-merino-wool-hoodie.jpg', url: 'https://cdn.shop.com/front_2048x2048.jpg',
+      declaredUrl: 'https://cdn.shop.com/front_1024x1024.jpg', width: 2048, height: 2048,
+      format: 'jpg', bytes: 412000, versionsFound: 2 }
+  ], { now: '2026-12-21T00:00:00.000Z', unmatched: ['https://other.com/missing.jpg'] });
+
+  eq(manifest.title, 'Merino Wool Hoodie', 'manifest title');
+  deepEq(manifest.price, { amount: '129.00', currency: 'USD' }, 'price as an object');
+  eq(manifest.images[0].declaredUrl, 'https://cdn.shop.com/front_1024x1024.jpg',
+    'manifest records what the merchant declared as well as what was saved');
+  eq(manifest.images[0].versionsFound, 2, 'and how many versions existed');
+  eq(manifest.extractedAt, '2026-12-21T00:00:00.000Z', 'timestamp is injectable for tests');
+  eq(manifest.variants.length, 1, 'variants included when present');
+  deepEq(manifest.unresolvedImages, ['https://other.com/missing.jpg'], 'unresolved images recorded');
+  eq(JSON.parse(JSON.stringify(manifest)).title, 'Merino Wool Hoodie', 'manifest is JSON-serialisable');
+}
+eq(P.productManifest({ title: 'No price' }, []).price, null, 'no price -> null, not an empty object');
+eq(P.productFolderName({ title: 'Merino Wool Hoodie' }), 'merino-wool-hoodie', 'folder name');
+ok(P.productFolderName({}).length > 0, 'a product with no title still gets a folder name');
+
+/* ------------------------------------------------------------------ */
+describe('product: e-commerce CDN variants group correctly');
+eq(N.identityKey('https://m.media-amazon.com/images/I/71abc._AC_SX679_.jpg'),
+  N.identityKey('https://m.media-amazon.com/images/I/71abc._AC_SL1500_.jpg'),
+  'Amazon transform codes strip to one identity');
+eq(N.identityKey('https://m.media-amazon.com/images/I/71abc._AC_SL1500_.jpg'),
+  N.identityKey('https://m.media-amazon.com/images/I/71abc.jpg'),
+  'and match the untransformed original');
+ok(N.identityKey('https://site.com/my_report._final_version_.jpg')
+  !== N.identityKey('https://site.com/my_report.jpg'),
+  'a name ending in ._word_word_ is NOT treated as a transform');
+eq(N.identityKey('https://cdn.shop.com/files/hoodie_1024x1024.jpg'),
+  N.identityKey('https://cdn.shop.com/files/hoodie_2048x2048.jpg'),
+  'Shopify size suffixes strip to one identity');
 
 /* ------------------------------------------------------------------ */
 console.log(`\n${passed} passed, ${failures.length} failed`);

@@ -102,6 +102,13 @@
     </header>
 
     <main class="body" id="body">
+      <section class="product" id="product" hidden aria-label="Product detected on this page">
+        <div class="product-text">
+          <p class="product-title" id="product-title"></p>
+          <p class="product-meta" id="product-meta"></p>
+        </div>
+        <button class="product-btn" id="btn-product" type="button">Extract product</button>
+      </section>
       <div class="grid" id="grid" role="listbox" aria-multiselectable="true" aria-label="Images found on the page"></div>
       <div class="sentinel" id="sentinel"></div>
       <div class="state" id="state" hidden></div>
@@ -181,6 +188,7 @@
   <script src="../utils/image-normalizer.js"></script>
   <script src="../utils/duplicate-detector.js"></script>
   <script src="../utils/filenames.js"></script>
+  <script src="../utils/product-extractor.js"></script>
   <script src="../utils/settings.js"></script>
   <script src="../utils/converter.js"></script>
   <script src="../utils/zip.js"></script>

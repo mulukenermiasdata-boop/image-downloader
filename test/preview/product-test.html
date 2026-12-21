@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Product page test</title>
+
+  <!-- Open Graph, as a real storefront emits it. Weakest source: it should
+       lose to the JSON-LD below for every field they both claim. -->
+  <meta property="og:type" content="product">
+  <meta property="og:title" content="OG Title That Must Lose">
+  <meta property="og:description" content="OG description that must lose.">
+  <meta property="og:image" content="/mock/img/hoodie-social_1200x630.jpg">
+  <meta property="product:price:amount" content="999.00">
+  <meta property="product:price:currency" content="GBP">
+  <meta property="product:retailer_item_id" content="OG-SKU-FALLBACK">
+
+  <!-- The page's real subject. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org/",
+    "@type": "Product",
+    "name": "Merino Wool Hoodie",
+    "description": "Soft midweight hoodie in 100% merino.",
+    "sku": "MWH-001",
+    "brand": { "@type": "Brand", "name": "Northfell" },
+    "image": [
+      "/mock/img/hoodie-front_1024x1024.jpg",
+      "/mock/img/hoodie-back_1024x1024.jpg",
+      "/mock/img/hoodie-detail_1024x1024.jpg"
+    ],
+    "offers": {
+      "@type": "Offer",
+      "price": "129.00",
+      "priceCurrency": "USD",
+      "availability": "https://schema.org/InStock"
+    }
+  }
+  </script>
+
+  <!-- Recommendations. collectProductNodes must never walk into these. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org/",
+    "@type": "Product",
+    "name": "Merino Wool Hoodie",
+    "isRelatedTo": [
+      { "@type": "Product", "name": "UPSELL MUST NOT WIN",
+        "image": ["/mock/img/upsell-a_1024x1024.jpg", "/mock/img/upsell-b_1024x1024.jpg",
+                  "/mock/img/upsell-c_1024x1024.jpg", "/mock/img/upsell-d_1024x1024.jpg"] }
+    ]
+  }
+  </script>
+
+  <!-- A breadcrumb list, which also contains Product nodes. Also off limits. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org/",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      { "@type": "ListItem", "position": 1,
+        "item": { "@type": "Product", "name": "BREADCRUMB MUST NOT WIN" } }
+    ]
+  }
+  </script>
+
+  <style>
+    body { font: 14px system-ui; margin: 24px; max-width: 900px; }
+    img { max-width: 200px; height: auto; }
+    .gallery { display: flex; gap: 8px; }
+    header, footer { padding: 10px 0; }
+    pre { background: #f5f5f5; padding: 12px; border-radius: 8px; font-size: 12px; overflow: auto; }
+    .pass { color: #067647; } .fail { color: #b42318; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+  <!-- Page furniture. Real images, but not product photos: they must appear in
+       the grid and NOT in the product gallery. -->
+  <header><img src="/mock/img/site-logo_200x40.png" alt="Northfell"></header>
+
+  <!-- The gallery as a storefront actually renders it: the thumbnail is the
+       1024 the structured data names, with a 2048 offered in srcset. The
+       export must take the merchant's ORDER and the page's best RESOLUTION. -->
+  <main itemscope itemtype="https://schema.org/Product">
+    <h1 itemprop="name">Merino Wool Hoodie</h1>
+    <meta itemprop="sku" content="MWH-001">
+    <div itemscope itemtype="https://schema.org/Offer">
+      <meta itemprop="price" content="129.00">
+      <meta itemprop="priceCurrency" content="USD">
+      <link itemprop="availability" href="https://schema.org/InStock">
+    </div>
+
+    <div class="gallery">
+      <img itemprop="image" src="/mock/img/hoodie-front_1024x1024.jpg"
+           srcset="/mock/img/hoodie-front_1024x1024.jpg 1024w, /mock/img/hoodie-front_2048x2048.jpg 2048w"
+           sizes="200px" alt="Hoodie, front">
+      <img itemprop="image" src="/mock/img/hoodie-back_1024x1024.jpg"
+           srcset="/mock/img/hoodie-back_1024x1024.jpg 1024w, /mock/img/hoodie-back_2048x2048.jpg 2048w"
+           sizes="200px" alt="Hoodie, back">
+      <img itemprop="image" src="/mock/img/hoodie-detail_1024x1024.jpg"
+           srcset="/mock/img/hoodie-detail_1024x1024.jpg 1024w, /mock/img/hoodie-detail_2048x2048.jpg 2048w"
+           sizes="200px" alt="Hoodie, cuff detail">
+    </div>
+  </main>
+
+  <footer><img src="/mock/img/payment-banner_600x80.png" alt="We accept cards"></footer>
+
+  <h2>Assertions</h2>
+  <pre id="out">running…</pre>
+
+  <script src="../../src/utils/constants.js"></script>
+  <script src="../../src/utils/image-normalizer.js"></script>
+  <script src="../../src/utils/duplicate-detector.js"></script>
+  <script src="../../src/utils/filenames.js"></script>
+  <script src="../../src/utils/product-extractor.js"></script>
+  <script src="../../src/content/scanner.js"></script>
+  <script src="product-test.js"></script>
+</body>
+</html>

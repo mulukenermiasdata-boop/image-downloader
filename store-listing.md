@@ -30,6 +30,12 @@ Ruled out: "Original Size Image Downloader" (taken verbatim), anything with
 Because the title comes from the package, renaming requires a new upload. The
 version was bumped 2.0.0 -> 2.0.1 for this.
 
+**Superseded on 21 December 2026.** 2.0.1 was never uploaded, so the store
+served 2.0.0 under the bare name for three months. The rename now rides along
+with a real feature as **2.1.0** (product-page extraction). That is the better
+trade: one review cycle buys both, and a rename on its own was never worth a
+submission.
+
 ---
 
 ## Summary (132 char limit, pulled from manifest)
@@ -99,6 +105,28 @@ Everything happens inside your browser.
 There is no account, sign-in, analytics, tracking, external server processing, or remote code.
 Page URLs, image URLs, and image data are not transmitted to an external service.
 Image conversion and ZIP packaging are performed locally in your browser.
+```
+
+### Proposed additions for 2.1.0 (your call)
+
+The description above is your own copy, and it passed review. These two
+additions describe product-page extraction without naming a single file format,
+which is what the Keyword Spam rejection was about. Drop them if you would
+rather not touch copy that already cleared.
+
+Add one line to the FEATURES list:
+
+```
+* Product page detection, with photos saved in the store's own gallery order
+```
+
+And this paragraph after the HOW IT WORKS block:
+
+```
+PRODUCT PAGES
+On a product page, Image Downloader reads the product details the site already publishes for search engines, and offers to save that product's photos as one set.
+Photos are numbered in the order the store presents them and saved at the largest version the page offers, alongside a small text file recording the product title, its identifiers, and the address each photo came from.
+Related products and recommendations are not included.
 ```
 
 ---

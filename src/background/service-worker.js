@@ -28,7 +28,7 @@ const CONTENT_FILES = [
 
 const AUTO_SCRIPT_ID = 'imgdl-auto';
 
-/** tabId -> { pageUrl, pageTitle, candidates: Map<url, candidate>, updatedAt, truncated } */
+/** tabId -> { pageUrl, pageTitle, candidates: Map<url, candidate>, productSources, updatedAt, truncated } */
 const tabState = new Map();
 let panelPorts = 0;
 
@@ -39,7 +39,7 @@ let panelPorts = 0;
 function stateFor(tabId) {
   let entry = tabState.get(tabId);
   if (!entry) {
-    entry = { pageUrl: '', pageTitle: '', candidates: new Map(), updatedAt: 0, truncated: false };
+    entry = { pageUrl: '', pageTitle: '', candidates: new Map(), productSources: null, updatedAt: 0, truncated: false };
     tabState.set(tabId, entry);
   }
   return entry;
@@ -67,6 +67,9 @@ function ingest(tabId, payload, frameId) {
   if (!frameId) {
     if (payload.pageUrl) entry.pageUrl = payload.pageUrl;
     if (payload.pageTitle != null) entry.pageTitle = payload.pageTitle;
+    // Only the top frame describes the page's product: an embedded widget's
+    // structured data is not this page's subject.
+    if (payload.productSources !== undefined) entry.productSources = payload.productSources;
   }
   entry.truncated = entry.truncated || Boolean(payload.truncated);
   entry.updatedAt = Date.now();
@@ -80,6 +83,7 @@ function snapshotFor(tabId) {
     candidates: Array.from(entry.candidates.values()),
     pageUrl: entry.pageUrl,
     pageTitle: entry.pageTitle,
+    productSources: entry.productSources,
     truncated: entry.truncated,
     updatedAt: entry.updatedAt,
     full: true

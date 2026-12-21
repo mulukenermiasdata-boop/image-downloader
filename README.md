@@ -38,7 +38,7 @@ loaded.
 
 Requires Chrome 116+ (`chrome.sidePanel.open`).
 
-To build a Web Store package: `npm run package` → `dist/image-downloader-2.0.1.zip`
+To build a Web Store package: `npm run package` → `dist/image-downloader-2.1.0.zip`
 (contains only `manifest.json`, `src/` and `icons/`).
 
 ---
@@ -114,6 +114,66 @@ If a page still gets it wrong, **Group duplicates** can be switched off in the f
 
 ---
 
+## Product pages
+
+When a page publishes itself as a product, the panel shows one extra control:
+
+```
+Merino Wool Hoodie
+3 photos · 3 upgraded to a larger version        [ Extract product ]
+```
+
+**It reads a standard, not a site.** Every serious commerce platform already
+publishes its product as schema.org structured data so Google Shopping and rich
+results can read it: JSON-LD, microdata, or Open Graph `product:` tags. Reading
+that covers Shopify, WooCommerce, Magento, BigCommerce, Squarespace, Wix and
+most bespoke builds with one implementation, and it keeps working through a
+redesign, because that markup is maintained for Google's benefit rather than
+ours. There are no per-site scrapers to rot.
+
+**The part that needs this extension.** `image` in that data is the merchant's
+own gallery, in the merchant's own order — but very often at a resized URL
+(Shopify loves `_1024x1024.jpg`). Each entry is fed back through the same
+identity grouping the rest of the panel uses, so the export keeps the
+merchant's **ordering** and takes the page's best **resolution**:
+
+```
+declared in JSON-LD            exported
+hoodie-front_1024x1024.jpg  →  01-merino-wool-hoodie.jpg   (2048 × 2048)
+hoodie-back_1024x1024.jpg   →  02-merino-wool-hoodie.jpg   (2048 × 2048)
+hoodie-detail_1024x1024.jpg →  03-merino-wool-hoodie.jpg   (2048 × 2048)
+                               product.json
+```
+
+Files are zero-padded so the merchant's ordering survives an alphabetical
+listing, and `product.json` records title, brand, SKU, GTIN, description,
+price, availability, variants, the source page, and for every image both the
+URL that was saved and the URL the merchant declared, plus how many versions
+existed — enough for a migration script to rebuild the listing.
+
+### What it refuses to do
+
+- **Related products, upsells and "customers also bought" are never collected.**
+  The walker descends only through `@graph`, `mainEntity` and `hasVariant`, and
+  explicitly not through `isSimilarTo`, `isRelatedTo` or `itemListElement`. A
+  category page therefore does not report itself as one product.
+- **The `og:image` share card is not a product photo.** A weaker source's
+  gallery is used only when the better source listed none; it is never appended
+  to one. (A real storefront page caught this: the marketing banner was landing
+  in the export.)
+- **Page furniture stays out.** The logo and the payment banner remain in the
+  grid for manual download, but never enter the product package.
+- **The bytes still decide the extension.** A `.jpg` URL serving PNG is saved as
+  `.png`, inside the package exactly as everywhere else.
+
+Without host access the images cannot be read, so the export falls back to
+letting `chrome.downloads` fetch each URL itself — still numbered, still in the
+merchant's order, still at the upgraded URL, with `product.json` written from
+data already held. Only the extension correction is lost, since that needs the
+bytes.
+
+---
+
 ## Permissions
 
 The extension ships with the smallest set that works:
@@ -180,6 +240,7 @@ image-downloader/
         ├── constants.js               message types, defaults, limits
         ├── image-normalizer.js        formats, srcset, CSS urls, size hints, proxies, identity keys
         ├── duplicate-detector.js      grouping + getBestCandidate  ← the heart of the product
+        ├── product-extractor.js       schema.org Product -> ordered gallery + manifest
         ├── filenames.js               sanitising, original + smart names
         ├── downloader.js              download planning + execution with fallback
         ├── converter.js               canvas conversion (WebP/PNG/JPG/AVIF→…)
@@ -227,16 +288,30 @@ toggling *Group duplicates* is instant and never needs a rescan.
 ## Testing
 
 ```bash
-npm test
+npm test            # 380 assertions, pure logic, no Chrome
+npm run test:browser  # 88 assertions in 4 headless Chrome suites
 ```
 
-122 assertions covering the pure logic with no Chrome required — format detection, `srcset`
-parsing, CSS URL extraction, dimension hints, proxy unwrapping, identity keys (both the merges
-that must happen and the ones that must not), `getBestCandidate` ordering and determinism, the
-spec's acceptance test, filenames, download planning, the ZIP writer's CRC and structure, and
-settings coercion.
+`npm test` covers the pure logic in a `vm` sandbox: format detection, `srcset` parsing, CSS URL
+extraction, dimension hints, proxy unwrapping, identity keys (both the merges that must happen
+and the ones that must not), `getBestCandidate` ordering and determinism, the spec's acceptance
+test, filenames, download planning, the ZIP writer's CRC and structure, settings coercion,
+schema.org Product parsing, and the service worker under stubbed Chrome APIs.
 
-There is also a browser harness that runs the **real** panel and the **real** scanner:
+`npm run test:browser` covers what a sandbox cannot, driving real Chrome against the real files:
+
+| Suite | Asserts |
+|---|---|
+| `scan-test.html` | 25 — every discovery source read from a real DOM |
+| `product-test.html` | 27 — structured data on a storefront page, and each gallery entry resolving to the best version |
+| panel `?autotest=product` | 27 — the banner, then a **real ZIP** opened back up and its `product.json` checked |
+| panel `?autotest=product&nobytes=1` | 9 — the same export with no readable bytes, taking the degraded path |
+
+The runner exits non-zero on any failure, and that was calibrated by
+reintroducing a real bug (the `og:image` share card leaking into the gallery)
+and confirming 9 assertions across three suites went red.
+
+For interactive work the same harness runs in an ordinary tab:
 
 ```bash
 npm run preview     # http://localhost:5599
@@ -245,8 +320,6 @@ npm run preview     # http://localhost:5599
 - `/test/preview/index.html` — the actual side panel against a mocked Chrome API and a
   synthetic page of 23 candidates. Used to verify grouping counts, filters, search, selection,
   the versions sheet, and all three download paths (direct URL, canvas conversion, ZIP).
-- `/test/preview/scan-test.html` — a page containing every discovery source, with 25 assertions
-  run against `src/content/scanner.js` in a real DOM.
 
 The ZIP writer's output has additionally been verified by opening it with .NET's
 `System.IO.Compression.ZipArchive` (nested paths, UTF-8 filenames, timestamps, content).
