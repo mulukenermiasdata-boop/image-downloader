@@ -1,0 +1,38 @@
+YOUTUBE PROMO VIDEO
+Built by `node tools/make-promo.mjs`, checked by `node tools/check-promo.mjs`.
+Upload it public, then paste its watch URL into the Chrome Web Store listing's
+"Global promo video" field. The store will not accept an unlisted video.
+
+TITLE
+Image Downloader: Best Quality - save every image on a page at full size (Chrome extension)
+
+DESCRIPTION
+Image Downloader finds the images on a page, groups the different versions of
+the same photo into one result, and saves the best one.
+
+Everything in this video is the extension running in Chrome:
+
+- The side panel scanning a search results page, listing every image it finds
+  with its real dimensions, format and file size
+- Five versions of one photo collapsed into a single result, with the largest
+  marked Best
+- Filters for size, type and orientation, and download options for format,
+  filenames, folders and ZIP
+- A product page, where it reads the product details the store already
+  publishes and saves those photos as one set
+- The right click menu, with Download best quality on any image
+
+Everything happens inside your browser. There is no account, no sign in, no
+analytics, no tracking and no server. Page URLs, image URLs and image data are
+never sent anywhere.
+
+Free in the Chrome Web Store:
+https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap
+
+TAGS
+image downloader, chrome extension, download images, bulk image download,
+save images from website, full size images, original image, product photos,
+image grabber, download all images
+
+THUMBNAIL
+store-assets/youtube-thumbnail-1280x720.png

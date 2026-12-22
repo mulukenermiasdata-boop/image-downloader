@@ -9,6 +9,9 @@
     "preview:build": "node tools/make-preview.mjs",
     "preview": "node tools/make-preview.mjs && node tools/serve.mjs",
     "package": "node tools/package.mjs",
+    "promo": "node tools/make-promo.mjs",
+    "promo:thumb": "node tools/make-promo.mjs --thumb",
+    "promo:check": "node tools/check-promo.mjs",
     "test:browser": "node tools/test-browser.mjs"
   },
   "engines": {

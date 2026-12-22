@@ -361,6 +361,43 @@ The ZIP writer's output has additionally been verified by opening it with .NET's
 
 ---
 
+## Store video
+
+```bash
+npm run promo         # dist/promo/image-downloader-promo.mp4, 1080p30 with narration
+npm run promo:thumb   # store-assets/youtube-thumbnail-1280x720.png
+npm run promo:check -- dist/promo/image-downloader-promo.mp4 --calibrate
+```
+
+The film is eight beats cut from five real captures of the shipping extension,
+held at their native 1280x800 so the panel text in the video is the same pixels
+the screenshots have. Nothing in it is a mock-up, and nothing in the narration
+claims more than the listing does; where a detail is too small to read it is
+magnified inside a visible inset rather than quietly upscaled.
+
+Every frame is drawn by `__seek(t)`, a pure function of time, so the renderer
+cannot race the clock the way a CSS animation and a screenshot can, and a
+rebuild produces the same frames.
+
+`promo:check` reads the encoded file back: resolution, frame rate, pixel format
+and colour range, duration, loudness and true peak, that each beat differs from
+the one before it, that something animates in during each beat, that no frame is
+blank, that every cut lands in silence rather than mid-word, that each beat's
+window really carries narration, and that the screenshots survive JPEG capture
+and h.264 against freshly rendered references. `--calibrate` then points the
+same comparisons at things that should fail. 55 checks.
+
+It caught two things worth keeping: the first encode wrote full-range pixels
+that a player ignoring the flag would have crushed, and the fix for that was
+itself wrong at first (a range change in YUV with bt709 tags on top, measuring
+35.9dB against the rendered frame where the correct path measures 37.7dB).
+
+Copy for the upload, including the title and description, is in
+`store-assets/youtube-promo.txt`. The store takes a public YouTube URL in its
+"Global promo video" field, not a file.
+
+---
+
 ## Deliberate deviations from the spec
 
 - **Download options are a persistent "Options" sheet next to the download button**, rather than
