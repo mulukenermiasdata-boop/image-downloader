@@ -1,0 +1,11 @@
+# Only the web app and the logic it serves need to reach the server.
+# Everything else is extension build material, so keep it off the box.
+store-assets/
+dist/
+tools/
+test/
+icons/
+.git/
+.github/
+*.md
+!README.md

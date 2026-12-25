@@ -19,12 +19,12 @@ sandbox.self = sandbox;
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);
 
-for (const file of ['constants', 'image-normalizer', 'duplicate-detector', 'filenames', 'product-extractor', 'settings', 'converter', 'zip', 'downloader']) {
+for (const file of ['constants', 'image-normalizer', 'duplicate-detector', 'filenames', 'product-extractor', 'settings', 'converter', 'zip', 'downloader', 'originals']) {
   const source = fs.readFileSync(path.join(root, 'src', 'utils', `${file}.js`), 'utf8');
   vm.runInContext(source, sandbox, { filename: `src/utils/${file}.js` });
 }
 
-const { normalizer: N, dedupe: D, filenames: F, zip: Z, downloader: DL, converter: CV, product: P, C } = sandbox.IMGDL;
+const { normalizer: N, dedupe: D, filenames: F, zip: Z, downloader: DL, converter: CV, product: P, originals: O, C } = sandbox.IMGDL;
 
 let passed = 0;
 const failures = [];
@@ -1365,6 +1365,127 @@ ok(N.identityKey('https://site.com/my_report._final_version_.jpg')
 eq(N.identityKey('https://cdn.shop.com/files/hoodie_1024x1024.jpg'),
   N.identityKey('https://cdn.shop.com/files/hoodie_2048x2048.jpg'),
   'Shopify size suffixes strip to one identity');
+
+/* ------------------------------------------------------------------ */
+describe('originals — candidate generation');
+
+const cand = (url) => O.candidates(url).candidates.map((entry) => entry.url);
+function hasCandidate(input, expected, label) {
+  const list = cand(input);
+  ok(list.includes(expected), label, `wanted ${expected}\n       got ${list.join('\n           ') || '(none)'}`);
+}
+
+hasCandidate(
+  'https://cdn.shopify.com/s/files/1/0001/hoodie_1024x1024.jpg?v=1699',
+  'https://cdn.shopify.com/s/files/1/0001/hoodie.jpg?v=1699',
+  'Shopify _1024x1024 suffix is dropped');
+
+hasCandidate(
+  'https://m.media-amazon.com/images/I/71abc._AC_SX679_.jpg',
+  'https://m.media-amazon.com/images/I/71abc.jpg',
+  'Amazon render codes are dropped');
+
+hasCandidate(
+  'https://site.com/wp-content/uploads/2024/03/photo-300x200.jpg',
+  'https://site.com/wp-content/uploads/2024/03/photo.jpg',
+  'WordPress -300x200 suffix is dropped');
+
+hasCandidate(
+  'https://site.com/wp-content/uploads/2024/03/photo-scaled.jpg',
+  'https://site.com/wp-content/uploads/2024/03/photo.jpg',
+  'WordPress -scaled suffix is dropped');
+
+hasCandidate(
+  'https://i.pinimg.com/236x/ab/cd/ef.jpg',
+  'https://i.pinimg.com/originals/ab/cd/ef.jpg',
+  'Pinterest 236x maps to /originals/');
+
+hasCandidate(
+  'https://miro.medium.com/v2/resize:fit:1400/format:webp/1*abc.png',
+  'https://miro.medium.com/v2/1*abc.png',
+  'Medium resize/format segments are dropped');
+
+hasCandidate(
+  'https://static.wixstatic.com/media/abc~mv2.jpg/v1/fill/w_740,h_740,al_c/abc~mv2.jpg',
+  'https://static.wixstatic.com/media/abc~mv2.jpg',
+  'Wix /v1/fill/ render path is dropped');
+
+hasCandidate(
+  'https://lh3.googleusercontent.com/pw/abc123=s400-c',
+  'https://lh3.googleusercontent.com/pw/abc123=s0',
+  'Google user content asks for =s0');
+
+hasCandidate(
+  'https://1.bp.blogspot.com/-abc/XYZ/s320/photo.jpg',
+  'https://1.bp.blogspot.com/-abc/XYZ/s0/photo.jpg',
+  'Blogger /s320/ maps to /s0/');
+
+hasCandidate(
+  'https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/Example.png/250px-Example.png',
+  'https://upload.wikimedia.org/wikipedia/commons/4/47/Example.png',
+  'Wikimedia /thumb/ path maps to the original');
+
+hasCandidate(
+  'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Scan.tif/lossy-page1-800px-Scan.tif.jpg',
+  'https://upload.wikimedia.org/wikipedia/commons/a/ab/Scan.tif',
+  'Wikimedia lossy-page thumbnails map to the original too');
+
+hasCandidate(
+  'https://images.squarespace-cdn.com/content/v1/abc/photo.jpg?format=750w',
+  'https://images.squarespace-cdn.com/content/v1/abc/photo.jpg?format=original',
+  'Squarespace asks for format=original');
+
+hasCandidate(
+  'https://images.unsplash.com/photo-1518791841217-8f162f1e1131?w=1080&q=80&fm=jpg',
+  'https://images.unsplash.com/photo-1518791841217-8f162f1e1131',
+  'imgix-style resize params are dropped');
+
+hasCandidate(
+  'https://site.com/_next/image?url=%2Fhero.jpg&w=640&q=75',
+  'https://site.com/hero.jpg',
+  'Next.js optimiser unwraps to the source URL');
+
+hasCandidate(
+  'https://res.cloudinary.com/demo/image/upload/w_400,h_300,c_fill/sample.jpg',
+  'https://res.cloudinary.com/demo/image/upload/sample.jpg',
+  'Cloudinary transform group is dropped');
+
+hasCandidate(
+  'https://cdn.site.com/assets/cosima-mielke-200px.png',
+  'https://cdn.site.com/assets/cosima-mielke.png',
+  'a -200px suffix is dropped');
+
+hasCandidate(
+  'https://cdn.site.com/assets/logo-48px@2x.png',
+  'https://cdn.site.com/assets/logo.png',
+  'a -48px@2x suffix is dropped');
+
+ok(cand('https://cdn.site.com/assets/200px.png').length === 0,
+  'a name that is only a pixel token is left alone');
+
+hasCandidate(
+  'https://site.com/img/hero-800x600.webp',
+  'https://site.com/img/hero.jpg',
+  'a webp derivative also tries .jpg');
+
+ok(cand('https://images.unsplash.com/photo-abc?w=400')
+  .some((url) => /[?&]w=4096(?:&|$)/.test(url)),
+  'an explicit width is raised, not just removed');
+
+/* Guards: a guess must never be the input, and a clean URL needs no guessing. */
+const inputUrl = 'https://cdn.shopify.com/s/files/1/0001/hoodie_1024x1024.jpg';
+ok(!cand(inputUrl).includes(inputUrl), 'the input is never returned as its own candidate');
+eq(cand('https://site.com/photos/sunset.jpg').length, 0,
+  'a URL with no size markers yields no guesses');
+eq(cand('not a url').length, 0, 'junk input yields no guesses');
+eq(cand('data:image/png;base64,iVBORw0KGgo=').length, 0, 'a data: URL yields no guesses');
+eq(cand('ftp://site.com/photo-300x200.jpg').length, 0, 'a non-http scheme yields no guesses');
+ok(cand('https://site.com/thumbs/small/photo-300x200_thumb.webp?w=100&h=100&q=50&fit=crop')
+  .length <= O.MAX_CANDIDATES,
+  'the candidate list is capped');
+ok(new Set(cand('https://site.com/thumbs/photo-300x200.webp?w=100')).size
+  === cand('https://site.com/thumbs/photo-300x200.webp?w=100').length,
+  'candidates are de-duplicated');
 
 /* ------------------------------------------------------------------ */
 console.log(`\n${passed} passed, ${failures.length} failed`);

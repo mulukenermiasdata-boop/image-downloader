@@ -12,7 +12,9 @@
     "promo": "node tools/make-promo.mjs",
     "promo:thumb": "node tools/make-promo.mjs --thumb",
     "promo:check": "node tools/check-promo.mjs",
-    "test:browser": "node tools/test-browser.mjs"
+    "test:browser": "node tools/test-browser.mjs",
+    "start": "node server.mjs",
+    "web": "node server.mjs"
   },
   "engines": {
     "node": ">=18"
