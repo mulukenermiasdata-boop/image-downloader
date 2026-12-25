@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support - Image Downloader: Best Quality</title>
+<meta name="description" content="Help and contact for Image Downloader: Best Quality, the Chrome extension that finds every image on a page and downloads the highest-quality original.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header class="site">
+  <a class="brand" href="/">
+    <img src="icon.png" alt="">
+    <span>
+      <strong>Image Downloader</strong>
+      <small>Best Quality</small>
+    </span>
+  </a>
+  <nav>
+    <a href="https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap">Chrome extension</a>
+  </nav>
+</header>
+
+<main>
+
+  <h1>Support</h1>
+  <p class="lead">
+    Email <a href="mailto:support@ermaz.app?subject=Image%20Downloader">support@ermaz.app</a>.
+    If an image is missing or the wrong size was saved, include the address of the page you were
+    on, which makes it much faster to reproduce.
+  </p>
+
+  <section class="how">
+
+    <h2>It saved a small version, not the big one</h2>
+    <p>
+      Open the card and check the version count. The panel groups every size of one picture into a
+      single card and marks the one it judges best. If a larger version exists on the page, it is
+      in that group and you can pick it directly. If the page only ever offered the small one, the
+      big version is not reachable from the page, and the
+      <a href="/">Original Image Finder</a> may be able to work out its address.
+    </p>
+
+    <h2>An image on the page was not found</h2>
+    <p>
+      Try scrolling the page to the bottom first. Many sites only create an image element once you
+      scroll near it, and the extension can only see what the page has made. Pictures drawn into a
+      <code>&lt;canvas&gt;</code> element are a known blind spot: there is no address to download,
+      because the image exists only as pixels the page painted. Use your system screenshot tool
+      for those.
+    </p>
+
+    <h2>It asked for access to all sites</h2>
+    <p>
+      Converting a format and building a ZIP both need to read the image <em>bytes</em>, which an
+      ordinary download does not. That is the only reason the extension ever asks. Declining leaves
+      everything else working, and you can withdraw the permission at any time by right-clicking
+      the extension icon. Installing it grants no access to any site: it reads a page only after
+      you click its toolbar icon.
+    </p>
+
+    <h2>The product banner did not appear on a shop</h2>
+    <p>
+      The banner reads the structured product data a store publishes for search engines. Plenty of
+      large retailers publish none at all, so the banner stays dark there even though the image
+      grid works normally. Where a store does publish it, note that many list a single photo in
+      that data rather than the whole gallery.
+    </p>
+
+    <h2>Does it send anything anywhere?</h2>
+    <p>
+      No. There is no account, no analytics and no server. Page addresses, image addresses and
+      image data are never transmitted. Conversion and ZIP packaging run inside your browser.
+      <a href="privacy-policy.html">Read the full privacy policy</a>.
+    </p>
+
+    <h2>Reporting a bug</h2>
+    <p>
+      The most useful report is the page address plus what you expected. Screenshots of the side
+      panel help. If an image was saved at the wrong size, the address of the image you got and
+      the address of the one you wanted settles it immediately.
+    </p>
+    <p>
+      <a class="cta" href="mailto:support@ermaz.app?subject=Image%20Downloader">Email support</a>
+    </p>
+
+  </section>
+
+</main>
+
+<footer>
+  <a href="https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap">Chrome Web Store</a>
+  <a href="/">Original Image Finder</a>
+  <a href="privacy-policy.html">Privacy policy</a>
+</footer>
+
+</body>
+</html>
