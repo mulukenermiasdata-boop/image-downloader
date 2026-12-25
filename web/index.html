@@ -6,7 +6,7 @@
 <title>Original Image Finder - Image Downloader</title>
 <meta name="description" content="Paste an image address and find the full-size original. Checks every place a larger version is likely to live and verifies each one by loading it. Runs entirely in your browser.">
 <link rel="icon" href="icon.png">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
@@ -18,79 +18,235 @@
       <small>Original Image Finder</small>
     </span>
   </a>
-  <nav>
-    <a href="https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap">Chrome extension</a>
+  <nav class="tab-nav" role="tablist" aria-label="Tools">
+    <button type="button" class="tab-btn is-active" data-tab="single" role="tab" aria-selected="true">One address</button>
+    <button type="button" class="tab-btn" data-tab="batch" role="tab" aria-selected="false">Many at once</button>
+    <button type="button" class="tab-btn" data-tab="converter" role="tab" aria-selected="false">Convert a file</button>
   </nav>
 </header>
 
 <main>
 
-  <h1>Find the full-size original of any image</h1>
-  <p class="lead">
-    Paste an image address. Your browser works out every place the full-size version is likely
-    to live, loads each one, and shows you the biggest that actually exists.
-  </p>
+  <!-- ---------------------------------------------------------------- -->
+  <!-- One address                                                      -->
+  <!-- ---------------------------------------------------------------- -->
+  <section id="panel-single" class="panel">
 
-  <form id="finder" novalidate>
-    <label class="sr-only" for="url">Image address</label>
-    <input id="url" name="url" type="url" spellcheck="false" autocomplete="off"
-           placeholder="https://example.com/photo-300x200.jpg">
-    <button type="submit" id="go">Find the original</button>
-  </form>
-
-  <p class="hint">
-    Try one:
-    <button type="button" class="sample" data-url="https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/PNG_transparency_demonstration_1.png/250px-PNG_transparency_demonstration_1.png">a Wikipedia thumbnail</button>
-    <button type="button" class="sample" data-url="https://images.unsplash.com/photo-1518791841217-8f162f1e1131?w=400&amp;q=60">an Unsplash crop</button>
-  </p>
-
-  <div id="status" class="status" hidden></div>
-  <section id="verdict" class="verdict" hidden></section>
-  <section id="detail" class="detail" hidden></section>
-
-  <section class="how">
-    <h2>How it works</h2>
-    <p>
-      A website almost never shows you its original upload. It shows a derivative: a CDN crop, a
-      responsive variant, a thumbnail with the dimensions baked into the filename. The original is
-      usually still on the same server, at an address you can work out from the one you have.
+    <h1>Find the full-size original of any image</h1>
+    <p class="lead">
+      Paste an image address. Your browser works out every place the full-size version is likely
+      to live, loads each one, and shows you the biggest that actually exists.
     </p>
-    <pre>photo-300x200.jpg          <span class="c">the address you have</span>
+
+    <form id="probe-form" novalidate>
+      <label class="sr-only" for="image-url-input">Image address</label>
+      <input id="image-url-input" name="url" type="url" spellcheck="false" autocomplete="off"
+             placeholder="https://example.com/photo-300x200.jpg">
+      <button type="submit" id="probe-submit-btn">Find the original</button>
+    </form>
+
+    <p class="hint">
+      Try one:
+      <button type="button" class="sample" data-preset="wikimedia">a Wikipedia thumbnail</button>
+      <button type="button" class="sample" data-preset="unsplash">an Unsplash crop</button>
+      <button type="button" class="sample" data-preset="cloudinary">a Cloudinary crop</button>
+    </p>
+
+    <div id="single-status" class="status-bar" role="status" aria-live="polite" hidden></div>
+
+    <!-- Inspection stage -->
+    <section id="stage-card" class="card" hidden>
+      <div class="card-header stage-header">
+        <div>
+          <h2>Have a close look</h2>
+          <p id="stage-meta" class="muted mono"></p>
+        </div>
+        <div class="stage-controls">
+          <div class="segmented" role="group" aria-label="Background">
+            <button type="button" class="seg-btn is-active" data-backdrop="checker">Checker</button>
+            <button type="button" class="seg-btn" data-backdrop="paper">White</button>
+            <button type="button" class="seg-btn" data-backdrop="obsidian">Black</button>
+          </div>
+          <div class="segmented" role="group" aria-label="Zoom">
+            <button type="button" class="seg-btn is-active" data-zoom="fit">Fit</button>
+            <button type="button" class="seg-btn" data-zoom="100">100%</button>
+            <button type="button" class="seg-btn" data-zoom="200">200%</button>
+          </div>
+        </div>
+      </div>
+      <p id="stage-note" class="stage-note" hidden></p>
+      <div id="stage-viewport" class="stage-viewport bg-checker zoom-fit">
+        <img id="stage-image" alt="The version being inspected" referrerpolicy="no-referrer">
+      </div>
+      <p class="stage-hint">
+        A transparent edge is invisible against the wrong background, and JPEG halos only show up
+        against black. Switch the background and zoom to 100% before you trust what you are seeing.
+      </p>
+      <div class="stage-footer">
+        <a id="stage-open-link" class="btn btn-secondary" target="_blank" rel="noreferrer noopener">Open full size</a>
+        <button type="button" id="stage-copy-btn" class="btn btn-secondary">Copy address</button>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="results-card" class="card" hidden>
+      <div class="card-header">
+        <h2>Every address checked</h2>
+        <p id="results-summary" class="muted"></p>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Status</th>
+              <th>Size</th>
+              <th>Pixels</th>
+              <th>Shape</th>
+              <th>Bytes</th>
+              <th>Format</th>
+              <th>Why it was tried</th>
+              <th>Address</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="results-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="how">
+      <h2>How it works</h2>
+      <p>
+        A website almost never shows you its original upload. It shows a derivative: a CDN crop, a
+        responsive variant, a thumbnail with the dimensions baked into the filename. The original is
+        usually still on the same server, at an address you can work out from the one you have.
+      </p>
+      <pre>photo-300x200.jpg          <span class="c">the address you have</span>
 photo.jpg                  <span class="c">size suffix removed</span>
 photo.jpg?w=4096           <span class="c">width raised</span>
 /originals/photo.jpg       <span class="c">thumbnail path swapped</span></pre>
-    <p>
-      This page generates those addresses from the rules the
-      <a href="https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap">Chrome extension</a>
-      uses, including the specific behaviour of Shopify, Amazon, Cloudinary, WordPress, Wix,
-      Squarespace, Pinterest, Medium, Blogger and the Next.js image optimiser. Then it verifies
-      every guess by loading it, so what you see is measured rather than predicted.
+      <p>
+        This page generates those addresses with the same code the
+        <a href="https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap">Chrome extension</a>
+        uses, including the specific behaviour of Shopify, Amazon, Cloudinary, WordPress, Wix,
+        Squarespace, Pinterest, Medium, Blogger and the Next.js image optimiser. Then it verifies
+        every guess by loading it, so what you see is measured rather than predicted.
+      </p>
+
+      <h2>What it does not do</h2>
+      <ul>
+        <li>It cannot search the web for other copies of a picture. It only looks at the host you gave it.</li>
+        <li>It cannot reach images that need a sign-in, or hosts that refuse to serve their images to other sites.</li>
+        <li>It works on one image address, not a whole page. For a whole page, use the extension.</li>
+      </ul>
+
+      <div class="privacy">
+        <strong>Nothing is sent to a server.</strong> The address you paste is never transmitted
+        anywhere. Candidate addresses are generated by code running on this page, and the images are
+        loaded directly by your own browser from the host that holds them, exactly as if you had
+        opened them in a tab.
+      </div>
+
+      <h2>For a whole page, use the extension</h2>
+      <p>
+        This page reasons about one address. The extension reads the live page in your browser, so it
+        sees responsive <code>srcset</code> sets, lazy-loaded images, CSS backgrounds and
+        product galleries, and it can group every size of one picture together and download them as
+        an organised ZIP.
+      </p>
+      <p>
+        <a class="cta" href="https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap">Get the Chrome extension</a>
+      </p>
+    </section>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <!-- Many at once                                                     -->
+  <!-- ---------------------------------------------------------------- -->
+  <section id="panel-batch" class="panel" hidden>
+    <h1>Check a list of addresses</h1>
+    <p class="lead">
+      One image address per line. Every candidate is loaded before anything is called an upgrade, so
+      the spreadsheet you export holds measured results rather than guesses.
     </p>
 
-    <h2>What it does not do</h2>
-    <ul>
-      <li>It cannot search the web for other copies of a picture. It only looks at the host you gave it.</li>
-      <li>It cannot reach images that need a sign-in, or hosts that refuse to serve their images to other sites.</li>
-      <li>It works on one image address, not a whole page. For a whole page, use the extension.</li>
-    </ul>
-
-    <div class="privacy">
-      <strong>Nothing is sent to a server.</strong> The address you paste is never transmitted
-      anywhere. Candidate addresses are generated by code running on this page, and the images are
-      loaded directly by your own browser from the host that holds them, exactly as if you had
-      opened them in a tab.
+    <div class="card">
+      <label for="batch-input" class="field-label">Image addresses, one per line</label>
+      <textarea id="batch-input" class="batch-textarea mono" rows="6"
+        placeholder="https://example.com/photo-300x200.jpg&#10;https://example.com/another-400x400.webp"></textarea>
+      <div class="batch-actions">
+        <button type="button" id="batch-run-btn" class="btn btn-primary">Check them all</button>
+        <button type="button" id="batch-export-btn" class="btn btn-secondary" disabled>Export a spreadsheet</button>
+        <span id="batch-progress" class="muted"></span>
+      </div>
     </div>
 
-    <h2>For a whole page, use the extension</h2>
-    <p>
-      This page reasons about one address. The extension reads the live page in your browser, so it
-      sees responsive <code>srcset</code> sets, lazy-loaded images, CSS backgrounds and
-      product galleries, and it can group every size of one picture together and download them as
-      an organised ZIP.
+    <div id="batch-results-card" class="card" hidden>
+      <div class="card-header">
+        <h2>Results</h2>
+        <p id="batch-summary" class="muted"></p>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Address you gave</th>
+              <th>Status</th>
+              <th>Biggest that loaded</th>
+              <th>Size</th>
+              <th>Pixels</th>
+              <th>Shape</th>
+              <th>Format</th>
+              <th>Why it was tried</th>
+            </tr>
+          </thead>
+          <tbody id="batch-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------------------------------------------------------------- -->
+  <!-- Convert a file                                                   -->
+  <!-- ---------------------------------------------------------------- -->
+  <section id="panel-converter" class="panel" hidden>
+    <h1>Convert a file on your computer</h1>
+    <p class="lead">
+      Turn an image on your device into WebP, PNG or JPEG. The file is read by this page and never
+      uploaded, so the conversion happens entirely on your own machine.
     </p>
-    <p>
-      <a class="cta" href="https://chromewebstore.google.com/detail/jagfmcpcogjkjkpdnbekndfbbkdeenap">Get the Chrome extension</a>
-    </p>
+
+    <div class="card">
+      <div class="converter-grid">
+        <div class="converter-control">
+          <label for="conv-file-input" class="field-label">Pick an image</label>
+          <input id="conv-file-input" type="file" accept="image/*">
+        </div>
+        <div class="converter-control">
+          <label for="conv-format-select" class="field-label">Save it as</label>
+          <select id="conv-format-select">
+            <option value="image/webp">WebP</option>
+            <option value="image/png">PNG</option>
+            <option value="image/jpeg">JPEG</option>
+          </select>
+        </div>
+        <div class="converter-control">
+          <label for="conv-quality-range" class="field-label">Quality: <span id="conv-quality-val">90%</span></label>
+          <input id="conv-quality-range" type="range" min="10" max="100" step="5" value="90">
+        </div>
+      </div>
+
+      <div class="batch-actions">
+        <button type="button" id="conv-run-btn" class="btn btn-primary" disabled>Convert</button>
+        <a id="conv-download-link" class="btn btn-secondary" hidden>Download</a>
+      </div>
+
+      <div id="conv-status" class="status-bar" role="status" aria-live="polite" hidden></div>
+
+      <div id="conv-preview-wrap" class="conv-preview-wrap" hidden>
+        <img id="conv-preview-img" alt="The converted image">
+      </div>
+    </div>
   </section>
 
 </main>
@@ -104,6 +260,8 @@ photo.jpg?w=4096           <span class="c">width raised</span>
 <script src="lib/constants.js"></script>
 <script src="lib/image-normalizer.js"></script>
 <script src="lib/originals.js"></script>
+<script src="engine.js"></script>
+<script src="converter.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

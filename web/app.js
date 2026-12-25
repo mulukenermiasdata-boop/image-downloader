@@ -1,372 +1,451 @@
 /**
- * Original Image Finder.
+ * Page behaviour for the web app.
  *
- * Generates likely addresses for the full-size version of a pasted image with
- * IMGDL.originals, then verifies every one of them by actually loading it in
- * this browser and reading naturalWidth. Nothing is sent to a server: the only
- * network traffic is this browser fetching images from the host that holds
- * them, exactly as a normal page view would.
+ * Every row is built with createElement and textContent. No markup is ever
+ * assembled from a string, because the addresses rendered here come from a
+ * query parameter a stranger can set.
  */
 (function () {
   'use strict';
 
-  const N = window.IMGDL.normalizer;
-  const O = window.IMGDL.originals;
+  const engine = window.ErmazImageEngine;
+  if (!engine) return;
 
-  const PROBE_TIMEOUT_MS = 12000;
-  const CONCURRENCY = 6;
-
-  const form = document.getElementById('finder');
-  const input = document.getElementById('url');
-  const button = document.getElementById('go');
-  const statusBox = document.getElementById('status');
-  const verdictBox = document.getElementById('verdict');
-  const detailBox = document.getElementById('detail');
-
-  let runToken = 0;
+  let activeStageUrl = '';
+  let lastBatchRows = [];
 
   /* ------------------------------------------------------------------ *
-   * Probing
+   * Tabs
    * ------------------------------------------------------------------ */
 
-  /**
-   * Load one URL as an image and report what the browser decoded.
-   * Resolves (never rejects) so one dead guess cannot sink the batch.
-   */
-  function probe(url) {
-    return new Promise((resolve) => {
-      const started = performance.now();
-      const image = new Image();
-      let settled = false;
+  const tabButtons = document.querySelectorAll('.tab-btn');
+  const panels = {
+    single: document.getElementById('panel-single'),
+    batch: document.getElementById('panel-batch'),
+    converter: document.getElementById('panel-converter')
+  };
 
-      const finish = (ok) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve({
-          url,
-          ok: ok && image.naturalWidth > 0,
-          width: image.naturalWidth || 0,
-          height: image.naturalHeight || 0,
-          ms: Math.round(performance.now() - started),
-          bytes: transferredBytes(url)
-        });
-        image.onload = image.onerror = null;
-      };
-
-      const timer = setTimeout(() => {
-        image.src = '';            // cancel the request
-        finish(false);
-      }, PROBE_TIMEOUT_MS);
-
-      image.onload = () => finish(true);
-      image.onerror = () => finish(false);
-      image.referrerPolicy = 'no-referrer';
-      image.src = url;
+  function switchTab(name) {
+    if (!panels[name]) return;
+    tabButtons.forEach((button) => {
+      button.classList.toggle('is-active', button.getAttribute('data-tab') === name);
+      button.setAttribute('aria-selected', String(button.getAttribute('data-tab') === name));
+    });
+    Object.keys(panels).forEach((key) => {
+      panels[key].hidden = key !== name;
     });
   }
 
-  /**
-   * Byte size, but only when the host allows a cross-origin page to see it
-   * (Timing-Allow-Origin). Most hosts do not, so this is usually 0 and the UI
-   * simply omits the number rather than guessing one.
-   */
-  function transferredBytes(url) {
-    if (!performance.getEntriesByName) return 0;
-    const entries = performance.getEntriesByName(url, 'resource');
-    const last = entries[entries.length - 1];
-    if (!last) return 0;
-    return last.encodedBodySize || last.transferSize || 0;
-  }
-
-  /** Run `task` over `items` with a small pool, preserving input order. */
-  async function pooled(items, task) {
-    const results = new Array(items.length);
-    let next = 0;
-    const workers = new Array(Math.min(CONCURRENCY, items.length)).fill(0).map(async () => {
-      while (next < items.length) {
-        const index = next++;
-        results[index] = await task(items[index], index);
-      }
-    });
-    await Promise.all(workers);
-    return results;
-  }
+  tabButtons.forEach((button) => {
+    button.addEventListener('click', () => switchTab(button.getAttribute('data-tab')));
+  });
 
   /* ------------------------------------------------------------------ *
-   * Formatting
+   * Single address
    * ------------------------------------------------------------------ */
 
-  const fmt = new Intl.NumberFormat();
+  const probeForm = document.getElementById('probe-form');
+  const urlInput = document.getElementById('image-url-input');
+  const submitBtn = document.getElementById('probe-submit-btn');
+  const statusBar = document.getElementById('single-status');
+  const stageCard = document.getElementById('stage-card');
+  const stageMeta = document.getElementById('stage-meta');
+  const stageNote = document.getElementById('stage-note');
+  const stageViewport = document.getElementById('stage-viewport');
+  const stageImage = document.getElementById('stage-image');
+  const stageOpenLink = document.getElementById('stage-open-link');
+  const stageCopyBtn = document.getElementById('stage-copy-btn');
+  const resultsCard = document.getElementById('results-card');
+  const resultsSummary = document.getElementById('results-summary');
+  const resultsTbody = document.getElementById('results-tbody');
 
-  function dims(result) {
-    return `${fmt.format(result.width)} x ${fmt.format(result.height)}`;
+  function setSingleStatus(message, kind) {
+    statusBar.hidden = false;
+    statusBar.textContent = message;
+    statusBar.className = 'status-bar' + (kind ? ' is-' + kind : '');
   }
 
-  function bytesLabel(bytes) {
-    if (!bytes) return '';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  function clearNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function filenameFor(url) {
-    try {
-      const path = new URL(url).pathname;
-      const name = decodeURIComponent(path.split('/').filter(Boolean).pop() || 'image');
-      const safe = name.replace(/[\\/:*?"<>|]+/g, '-').slice(0, 120);
-      return /\.[a-z0-9]{2,5}$/i.test(safe) ? safe : `${safe}.jpg`;
-    } catch (_) {
-      return 'image.jpg';
-    }
+  function appendCell(tr, text, className) {
+    const td = document.createElement('td');
+    if (className) td.className = className;
+    td.textContent = text;
+    tr.appendChild(td);
+    return td;
   }
 
-  function escapeHtml(text) {
-    return String(text).replace(/[&<>"']/g, (ch) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[ch]));
-  }
+  function showInStage(row, start) {
+    if (!row || !row.ok || !engine.isSafeHttpUrl(row.url)) return;
+    activeStageUrl = row.url;
+    stageCard.hidden = false;
+    stageImage.referrerPolicy = 'no-referrer';
+    stageImage.src = row.url;
+    stageOpenLink.href = row.url;
 
-  function setStatus(message, isError) {
-    if (!message) {
-      statusBox.hidden = true;
-      statusBox.textContent = '';
-      return;
-    }
-    statusBox.hidden = false;
-    statusBox.className = isError ? 'status error' : 'status';
-    statusBox.textContent = message;
-  }
+    const parts = [
+      row.width + ' x ' + row.height,
+      engine.formatMegapixels(row.width, row.height),
+      engine.formatAspectRatio(row.width, row.height)
+    ];
+    const format = engine.inferFormat(row.url);
+    if (format) parts.push(format);
+    const size = engine.formatBytes(row.bytes);
+    if (size) parts.push(size);
+    stageMeta.textContent = parts.join('  \u00b7  ');
 
-  /* ------------------------------------------------------------------ *
-   * Rendering
-   * ------------------------------------------------------------------ */
-
-  function shot(role, result, isBest, note) {
-    return `
-      <figure class="shot${isBest ? ' best' : ''}">
-        <div class="frame"><img src="${escapeHtml(result.url)}" alt="" referrerpolicy="no-referrer"></div>
-        <figcaption class="meta">
-          <div class="role">${escapeHtml(role)}</div>
-          <p class="dims">${dims(result)}</p>
-          <p class="note">${escapeHtml(note || bytesLabel(result.bytes) || '')}</p>
-        </figcaption>
-      </figure>`;
-  }
-
-  function renderVerdict(start, best) {
-    const sameAddress = best.url === start.url;
-    const startPixels = start.width * start.height;
-    const bestPixels = best.width * best.height;
-    const factor = startPixels > 0 ? bestPixels / startPixels : 0;
-
-    if (sameAddress || bestPixels <= startPixels) {
-      verdictBox.innerHTML = `
-        <div class="gain" style="border-left-color: var(--amber)">
-          <strong>This is already the biggest version.</strong><br>
-          Nothing larger answered at any address worked out from this one, so
-          ${dims(start)} looks like the original.
-        </div>
-        <div class="compare">${shot('The address you gave', start, true)}</div>
-        <div class="actions">
-          <button type="button" class="primary" data-download="${escapeHtml(start.url)}">Save image</button>
-          <a href="${escapeHtml(start.url)}" target="_blank" rel="noreferrer noopener">Open full size</a>
-        </div>`;
-      return;
-    }
-
-    verdictBox.innerHTML = `
-      <div class="gain">
-        Found a version with <strong>${factor >= 10 ? Math.round(factor) : factor.toFixed(1)}x more pixels</strong>
-        ${start.width ? `&mdash; ${dims(start)} to ${dims(best)}` : ''}
-      </div>
-      <div class="compare">
-        ${shot('The address you gave', start, false)}
-        ${shot('Best version found', best, true)}
-      </div>
-      <div class="actions">
-        <button type="button" class="primary" data-download="${escapeHtml(best.url)}">Save the full-size image</button>
-        <a href="${escapeHtml(best.url)}" target="_blank" rel="noreferrer noopener">Open full size</a>
-        <button type="button" data-copy="${escapeHtml(best.url)}">Copy address</button>
-      </div>
-      <p class="found-url">${escapeHtml(best.url)}</p>`;
-  }
-
-  function renderDetail(rows, bestUrl, startUrl) {
-    const body = rows.map((row) => {
-      const won = row.result.url === bestUrl && bestUrl !== startUrl;
-      const cls = row.result.ok ? (won ? 'won' : '') : 'failed';
-      let outcome;
-      if (!row.result.ok) {
-        outcome = row.result.ms >= PROBE_TIMEOUT_MS ? 'timed out' : 'not found';
+    // A bigger image of a different shape is a different crop, not the same
+    // picture at a larger size. Say which one this is.
+    if (start && start.ok && row.url !== start.url) {
+      if (engine.sameShape(start, row)) {
+        stageNote.textContent = 'Same shape as the address you gave, so this is the same picture uncropped.';
+        stageNote.className = 'stage-note is-ok';
       } else {
-        outcome = dims(row.result);
-        const size = bytesLabel(row.result.bytes);
-        if (size) outcome += ` &middot; ${size}`;
+        stageNote.textContent =
+          'Different shape to the address you gave (' +
+          engine.formatAspectRatio(start.width, start.height) + ' against ' +
+          engine.formatAspectRatio(row.width, row.height) +
+          '), so this is a different crop rather than the same picture larger.';
+        stageNote.className = 'stage-note is-warn';
       }
-      const badge = won
-        ? ' <span class="badge win">best</span>'
-        : (row.result.url === startUrl ? ' <span class="badge same">yours</span>' : '');
-      return `
-        <tr class="${cls}">
-          <td class="addr"><a href="${escapeHtml(row.result.url)}" target="_blank" rel="noreferrer noopener">${escapeHtml(row.result.url)}</a>${badge}</td>
-          <td>${escapeHtml(row.why)}</td>
-          <td class="size">${outcome}</td>
-        </tr>`;
-    }).join('');
-
-    const tried = rows.length;
-    const hits = rows.filter((row) => row.result.ok).length;
-    detailBox.innerHTML = `
-      <h2>Every address checked</h2>
-      <p class="hint">${tried} addresses loaded in your browser, ${hits} of them real.</p>
-      <table>
-        <thead><tr><th>Address</th><th>Why it was tried</th><th>Result</th></tr></thead>
-        <tbody>${body}</tbody>
-      </table>`;
+      stageNote.hidden = false;
+    } else {
+      stageNote.hidden = true;
+    }
   }
 
-  /* ------------------------------------------------------------------ *
-   * Saving
-   * ------------------------------------------------------------------ */
+  function copyUrl(url, triggerButton) {
+    if (!navigator.clipboard || !url) return;
+    navigator.clipboard.writeText(url).then(() => {
+      if (!triggerButton) return;
+      const original = triggerButton.textContent;
+      triggerButton.textContent = 'Copied';
+      setTimeout(() => { triggerButton.textContent = original; }, 1200);
+    }).catch(() => {
+      /* Clipboard unavailable or blocked. Nothing useful to tell the user. */
+    });
+  }
 
-  /**
-   * Try a real download. `<a download>` is ignored cross-origin, so fetch the
-   * bytes and save a blob when the host permits it, and fall back to opening
-   * the image in a tab when it does not.
-   */
-  async function save(url, trigger) {
-    const original = trigger ? trigger.textContent : '';
-    if (trigger) { trigger.disabled = true; trigger.textContent = 'Saving...'; }
-    try {
-      const response = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
-      if (!response.ok) throw new Error(String(response.status));
-      const blob = await response.blob();
-      const href = URL.createObjectURL(blob);
+  stageCopyBtn.addEventListener('click', () => copyUrl(activeStageUrl, stageCopyBtn));
+
+  stageCard.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+
+    const backdrop = target.getAttribute('data-backdrop');
+    if (backdrop) {
+      stageViewport.classList.remove('bg-checker', 'bg-paper', 'bg-obsidian');
+      stageViewport.classList.add('bg-' + backdrop);
+      stageCard.querySelectorAll('[data-backdrop]').forEach((button) => {
+        button.classList.toggle('is-active', button === target);
+      });
+      return;
+    }
+
+    const zoom = target.getAttribute('data-zoom');
+    if (zoom) {
+      stageViewport.classList.remove('zoom-fit', 'zoom-100', 'zoom-200');
+      stageViewport.classList.add('zoom-' + zoom);
+      stageCard.querySelectorAll('[data-zoom]').forEach((button) => {
+        button.classList.toggle('is-active', button === target);
+      });
+    }
+  });
+
+  document.querySelectorAll('[data-preset]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const presetUrl = engine.VERIFIED_PRESETS[chip.getAttribute('data-preset')];
+      if (!presetUrl) return;
+      urlInput.value = presetUrl;
+      runSingleProbe(presetUrl);
+    });
+  });
+
+  function renderSingleResults(rows, best, start) {
+    clearNode(resultsTbody);
+    resultsCard.hidden = false;
+
+    const loaded = rows.filter((row) => row.ok).length;
+    resultsSummary.textContent =
+      rows.length + ' addresses loaded in your browser, ' + loaded + ' of them real';
+
+    rows.forEach((row) => {
+      const isBest = Boolean(best) && best.url === row.url && best.url !== start.url;
+      const isStart = row.url === start.url;
+      const tr = document.createElement('tr');
+      if (isBest) tr.className = 'is-best';
+
+      const tdStatus = document.createElement('td');
+      const badge = document.createElement('span');
+      if (isBest) {
+        badge.className = 'badge badge-best';
+        badge.textContent = 'Best';
+      } else if (row.ok) {
+        badge.className = 'badge badge-ok';
+        badge.textContent = isStart ? 'Yours' : 'Loaded';
+      } else if (row.statusLabel === 'Timed out') {
+        badge.className = 'badge badge-warn';
+        badge.textContent = 'Timed out';
+      } else {
+        badge.className = 'badge badge-err';
+        badge.textContent = 'Not found';
+      }
+      badge.title = row.detail;
+      tdStatus.appendChild(badge);
+      tr.appendChild(tdStatus);
+
+      appendCell(tr, row.ok ? row.width + ' x ' + row.height : '-', 'mono');
+      appendCell(tr, row.ok ? engine.formatMegapixels(row.width, row.height) : '-', 'mono');
+      appendCell(tr, row.ok ? engine.formatAspectRatio(row.width, row.height) : '-', 'mono');
+      appendCell(tr, row.ok ? (engine.formatBytes(row.bytes) || '-') : '-', 'mono');
+      appendCell(tr, engine.inferFormat(row.url) || '-');
+      appendCell(tr, row.reason);
+
+      const tdUrl = document.createElement('td');
+      tdUrl.className = 'url-cell';
       const link = document.createElement('a');
-      link.href = href;
-      link.download = filenameFor(url);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 20000);
-      setStatus('');
-    } catch (_) {
-      window.open(url, '_blank', 'noreferrer');
-      setStatus('This host will not hand its image to another site, so it opened in a new tab instead. Right-click it there and choose "Save image as". The Chrome extension can save it directly.');
-    } finally {
-      if (trigger) { trigger.disabled = false; trigger.textContent = original; }
+      link.href = row.url;
+      link.target = '_blank';
+      link.rel = 'noreferrer noopener';
+      link.textContent = row.url;
+      tdUrl.appendChild(link);
+      tr.appendChild(tdUrl);
+
+      const tdActions = document.createElement('td');
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+      if (row.ok) {
+        const inspectBtn = document.createElement('button');
+        inspectBtn.type = 'button';
+        inspectBtn.className = 'btn btn-secondary btn-xs';
+        inspectBtn.textContent = 'Inspect';
+        inspectBtn.addEventListener('click', () => showInStage(row, start));
+        actions.appendChild(inspectBtn);
+      }
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn btn-secondary btn-xs';
+      copyBtn.textContent = 'Copy';
+      copyBtn.addEventListener('click', () => copyUrl(row.url, copyBtn));
+      actions.appendChild(copyBtn);
+      tdActions.appendChild(actions);
+      tr.appendChild(tdActions);
+
+      resultsTbody.appendChild(tr);
+    });
+  }
+
+  async function runSingleProbe(rawUrl) {
+    if (!engine.isSafeHttpUrl(rawUrl)) {
+      setSingleStatus('That is not a web address. Paste one starting with http:// or https://.', 'err');
+      return;
+    }
+
+    const candidates = engine.generateCandidates(rawUrl);
+    submitBtn.disabled = true;
+    stageCard.hidden = true;
+    setSingleStatus('Checking ' + candidates.length + ' addresses...', '');
+
+    const rows = await engine.probeAll(candidates, (done, total) => {
+      setSingleStatus('Checking ' + total + ' addresses, ' + done + ' done...', '');
+    });
+
+    submitBtn.disabled = false;
+    const start = rows[0];
+    const best = engine.pickBestResult(rows);
+    renderSingleResults(rows, best, start);
+
+    if (!best) {
+      setSingleStatus('Nothing loaded, not even the address you gave. Check that it opens in a tab.', 'err');
+      return;
+    }
+
+    showInStage(best, start);
+
+    const startPixels = start.ok ? start.width * start.height : 0;
+    const bestPixels = best.width * best.height;
+
+    if (best.url === start.url || bestPixels <= startPixels) {
+      setSingleStatus(
+        'This is already the biggest version. Nothing larger answered at any address worked out from it.',
+        'ok'
+      );
+      return;
+    }
+
+    if (startPixels > 0) {
+      const factor = bestPixels / startPixels;
+      setSingleStatus(
+        'Found a version with ' + (factor >= 10 ? Math.round(factor) : factor.toFixed(1)) +
+        'x more pixels: ' + start.width + ' x ' + start.height + ' to ' + best.width + ' x ' + best.height + '.',
+        'ok'
+      );
+    } else {
+      setSingleStatus('Found ' + best.width + ' x ' + best.height + '.', 'ok');
     }
   }
 
-  /* ------------------------------------------------------------------ *
-   * Main
-   * ------------------------------------------------------------------ */
-
-  async function find(raw) {
-    const token = ++runToken;
-    verdictBox.hidden = true;
-    detailBox.hidden = true;
-    verdictBox.innerHTML = '';
-    detailBox.innerHTML = '';
-
-    let address = raw.trim();
-    if (!address) return;
-    if (!/^[a-z][a-z0-9+.-]*:/i.test(address)) address = 'https://' + address;
-
-    let parsed;
-    try {
-      parsed = new URL(address);
-    } catch (_) {
-      setStatus('That does not look like a web address.', true);
-      return;
-    }
-    if (!/^https?:$/i.test(parsed.protocol)) {
-      setStatus('Only http and https addresses can be checked.', true);
-      return;
-    }
-
-    const plan = O.candidates(parsed.href);
-    const jobs = [{ url: plan.input, why: 'The address you gave' }].concat(plan.candidates);
-
-    button.disabled = true;
-    setStatus(jobs.length > 1
-      ? `Checking ${jobs.length} addresses in your browser...`
-      : 'Checking that address...');
-
-    const probes = await pooled(jobs, (job) => probe(job.url));
-    if (token !== runToken) return;
-
-    button.disabled = false;
-    const rows = jobs.map((job, index) => ({ why: job.why, result: probes[index] }));
-    const start = probes[0];
-
-    if (!start.ok) {
-      setStatus(
-        start.ms >= PROBE_TIMEOUT_MS
-          ? 'That address did not answer in time.'
-          : 'Your browser could not load that address as an image. It may be a page rather than an image, need a sign-in, or refuse to serve its images to other sites. The Chrome extension reads pages from inside your own browsing session, so it is not stopped by any of those.',
-        true);
-      renderDetail(rows, '', plan.input);
-      detailBox.hidden = rows.length < 2;
-      return;
-    }
-
-    const winner = rows
-      .filter((row) => row.result.ok)
-      .reduce((best, row) => {
-        const area = row.result.width * row.result.height;
-        const bestArea = best.result.width * best.result.height;
-        if (area > bestArea) return row;
-        // Equal pixels: prefer the address that looks less like a derivative.
-        if (area === bestArea && N.originalityScore(row.result.url) > N.originalityScore(best.result.url)) return row;
-        return best;
-      }, rows[0]);
-
-    setStatus('');
-    renderVerdict(start, winner.result);
-    verdictBox.hidden = false;
-    if (rows.length > 1) {
-      renderDetail(rows, winner.result.url, plan.input);
-      detailBox.hidden = false;
-    }
-  }
-
-  /* ------------------------------------------------------------------ *
-   * Wiring
-   * ------------------------------------------------------------------ */
-
-  form.addEventListener('submit', (event) => {
+  probeForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    find(input.value);
+    runSingleProbe(urlInput.value);
   });
 
-  document.addEventListener('click', (event) => {
-    const sample = event.target.closest('button.sample');
-    if (sample) {
-      input.value = sample.dataset.url;
-      find(sample.dataset.url);
+  /* ------------------------------------------------------------------ *
+   * Batch
+   * ------------------------------------------------------------------ */
+
+  const batchInput = document.getElementById('batch-input');
+  const batchRunBtn = document.getElementById('batch-run-btn');
+  const batchExportBtn = document.getElementById('batch-export-btn');
+  const batchProgress = document.getElementById('batch-progress');
+  const batchResultsCard = document.getElementById('batch-results-card');
+  const batchSummary = document.getElementById('batch-summary');
+  const batchTbody = document.getElementById('batch-tbody');
+
+  function appendBatchRow(row) {
+    lastBatchRows.push(row);
+    const tr = document.createElement('tr');
+    appendCell(tr, row.inputUrl, 'url-cell');
+
+    const tdStatus = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = 'badge ' + (row.status === 'Upgraded' ? 'badge-best'
+      : row.status === 'Already biggest' ? 'badge-ok' : 'badge-err');
+    badge.textContent = row.status;
+    tdStatus.appendChild(badge);
+    tr.appendChild(tdStatus);
+
+    if (row.bestUrl) {
+      const tdBest = document.createElement('td');
+      tdBest.className = 'url-cell';
+      const link = document.createElement('a');
+      link.href = row.bestUrl;
+      link.target = '_blank';
+      link.rel = 'noreferrer noopener';
+      link.textContent = row.bestUrl;
+      tdBest.appendChild(link);
+      tr.appendChild(tdBest);
+    } else {
+      appendCell(tr, '-');
+    }
+
+    appendCell(tr, row.width ? row.width + ' x ' + row.height : '-', 'mono');
+    appendCell(tr, row.width ? engine.formatMegapixels(row.width, row.height) : '-', 'mono');
+    appendCell(tr, row.width ? engine.formatAspectRatio(row.width, row.height) : '-', 'mono');
+    appendCell(tr, (row.bestUrl && engine.inferFormat(row.bestUrl)) || '-');
+    appendCell(tr, row.reason);
+    batchTbody.appendChild(tr);
+  }
+
+  batchRunBtn.addEventListener('click', async () => {
+    const urls = batchInput.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (urls.length === 0) {
+      batchProgress.textContent = 'Paste at least one address.';
       return;
     }
-    const downloader = event.target.closest('[data-download]');
-    if (downloader) {
-      save(downloader.dataset.download, downloader);
-      return;
+
+    batchRunBtn.disabled = true;
+    batchExportBtn.disabled = true;
+    lastBatchRows = [];
+    clearNode(batchTbody);
+    batchResultsCard.hidden = false;
+
+    let upgraded = 0;
+
+    for (let index = 0; index < urls.length; index++) {
+      const inputUrl = urls[index];
+      batchProgress.textContent = 'Checking ' + (index + 1) + ' of ' + urls.length + '...';
+
+      if (!engine.isSafeHttpUrl(inputUrl)) {
+        appendBatchRow({
+          inputUrl, status: 'Not an address', bestUrl: '', width: 0, height: 0,
+          reason: 'Rejected before any request was made', checkedCount: 0
+        });
+        continue;
+      }
+
+      const candidates = engine.generateCandidates(inputUrl);
+      const results = await engine.probeAll(candidates);
+      const start = results[0];
+      const best = engine.pickBestResult(results);
+
+      if (!best) {
+        appendBatchRow({
+          inputUrl, status: 'Nothing loaded', bestUrl: '', width: 0, height: 0,
+          reason: 'All ' + results.length + ' addresses failed or timed out',
+          checkedCount: results.length
+        });
+        continue;
+      }
+
+      const grew = best.url !== start.url && best.width * best.height > start.width * start.height;
+      if (grew) upgraded++;
+      appendBatchRow({
+        inputUrl,
+        status: grew ? 'Upgraded' : 'Already biggest',
+        bestUrl: best.url,
+        width: best.width,
+        height: best.height,
+        reason: grew ? best.reason : 'Nothing larger answered',
+        checkedCount: results.length
+      });
     }
-    const copier = event.target.closest('[data-copy]');
-    if (copier) {
-      navigator.clipboard.writeText(copier.dataset.copy).then(() => {
-        const was = copier.textContent;
-        copier.textContent = 'Copied';
-        setTimeout(() => { copier.textContent = was; }, 1400);
-      }, () => setStatus('Could not reach the clipboard.', true));
-    }
+
+    batchRunBtn.disabled = false;
+    batchExportBtn.disabled = lastBatchRows.length === 0;
+    batchProgress.textContent = 'Done.';
+    batchSummary.textContent = upgraded + ' of ' + urls.length + ' had a larger version that loaded';
   });
 
-  // Deep link: /?url=... so a result can be shared or bookmarked.
-  const fromQuery = new URLSearchParams(location.search).get('url');
-  if (fromQuery) {
-    input.value = fromQuery;
-    find(fromQuery);
+  batchExportBtn.addEventListener('click', () => {
+    if (lastBatchRows.length === 0) return;
+    const headers = [
+      'input_url', 'status', 'verified_best_url', 'width', 'height',
+      'megapixels', 'aspect_ratio', 'format', 'why_tried', 'addresses_checked'
+    ];
+    const lines = [headers.join(',')];
+
+    lastBatchRows.forEach((row) => {
+      lines.push([
+        row.inputUrl,
+        row.status,
+        row.bestUrl,
+        row.width || '',
+        row.height || '',
+        row.width ? engine.formatMegapixels(row.width, row.height) : '',
+        row.width ? engine.formatAspectRatio(row.width, row.height) : '',
+        row.bestUrl ? engine.inferFormat(row.bestUrl) : '',
+        row.reason,
+        row.checkedCount
+      ].map(engine.csvSafeCell).join(','));
+    });
+
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const href = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = href;
+    anchor.download = 'original-image-finder.csv';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    URL.revokeObjectURL(href);
+  });
+
+  /* ------------------------------------------------------------------ *
+   * Start-up
+   * ------------------------------------------------------------------ */
+
+  if (window.ErmazConverter) window.ErmazConverter.initConverter();
+
+  try {
+    const initialUrl = new URLSearchParams(window.location.search).get('url');
+    if (initialUrl && engine.isSafeHttpUrl(initialUrl)) {
+      urlInput.value = initialUrl;
+      runSingleProbe(initialUrl);
+    }
+  } catch (_) {
+    /* Malformed query string. Nothing to do. */
   }
 })();
