@@ -951,7 +951,7 @@ describe('release audit: service worker loads and classifies access errors');
       vm.runInContext(fs.readFileSync(path.join(root, p.replace(/^\//, '')), 'utf8'), swBox, { filename: p });
     }
   };
-  const calls = { executeScript: 0, sent: [], menus: [] };
+  const calls = { executeScript: 0, sent: [], menus: [], created: [] };
   let router = () => Promise.resolve(undefined);
   swBox.chrome = {
     runtime: { onInstalled: evented('installed'), onStartup: evented('startup'), onMessage: evented('message'), onConnect: evented('connect'), sendMessage: () => Promise.resolve(), lastError: undefined, openOptionsPage: () => {} },
@@ -959,7 +959,8 @@ describe('release audit: service worker loads and classifies access errors');
       onRemoved: evented('tabRemoved'), onUpdated: evented('tabUpdated'), onActivated: evented('tabActivated'),
       sendMessage: (tabId, message) => { calls.sent.push(message.type); return router(tabId, message); },
       query: () => Promise.resolve([{ id: 7 }]),
-      get: () => Promise.resolve({ id: 7, title: 'Shop', url: 'https://shop.example/p' })
+      get: () => Promise.resolve({ id: 7, title: 'Shop', url: 'https://shop.example/p' }),
+      create: (options) => { calls.created.push(options); return Promise.resolve({ id: 8 }); }
     },
     action: { onClicked: evented('actionClicked'), setBadgeText: () => {}, setBadgeBackgroundColor: () => {}, setTitle: () => {} },
     contextMenus: { onClicked: evented('menuClicked'), removeAll: (cb) => cb && cb(), create: (o) => calls.menus.push(o.id) },
@@ -1071,11 +1072,56 @@ describe('release audit: service worker loads and classifies access errors');
   // Context menus are rebuilt on both install and browser startup.
   calls.menus.length = 0;
   fire('installed', {});
-  deepEq(calls.menus, ['imgdl-root', 'imgdl-image', 'imgdl-best', 'imgdl-jpg', 'imgdl-png'],
-    'all five context-menu items are created on install');
+  deepEq(calls.menus,
+    ['imgdl-root', 'imgdl-image', 'imgdl-best', 'imgdl-jpg', 'imgdl-png', 'imgdl-sep', 'imgdl-online'],
+    'all seven context-menu items are created on install');
   calls.menus.length = 0;
   fire('startup');
-  eq(calls.menus.length, 5, 'context menus are recreated on browser startup');
+  eq(calls.menus.length, 7, 'context menus are recreated on browser startup');
+
+  // Handing an image to the companion page.
+  //
+  // The address must travel in the FRAGMENT. A query string is sent to the
+  // server in the request line, and this extension promises that images
+  // never leave the browser, so ?url= would quietly break that promise.
+  const link = swBox.IMGDL.C.webAppLink('https://cdn.example/a b.jpg?w=400&v=2');
+  ok(link.startsWith('https://images.ermaz.app/#url='),
+    'the companion link carries the address in the fragment, not the query string', link);
+  ok(!link.includes('?url='), 'the address never appears as a query parameter', link);
+  eq(decodeURIComponent(link.split('#url=')[1]), 'https://cdn.example/a b.jpg?w=400&v=2',
+    'the address survives encoding and decoding intact');
+
+  // The onClicked listener returns nothing, so there is no promise to await.
+  // Let the microtasks behind it drain instead.
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  calls.created.length = 0;
+  fire('menuClicked',
+    { menuItemId: 'imgdl-online', srcUrl: 'https://cdn.example/photo.jpg' },
+    { id: 7, index: 3 });
+  await settle();
+  eq(calls.created.length, 1, 'the online lookup opens exactly one tab');
+  ok(calls.created[0] && calls.created[0].url ===
+    'https://images.ermaz.app/#url=' + encodeURIComponent('https://cdn.example/photo.jpg'),
+    'the opened tab points at the companion page with the image in the fragment',
+    calls.created[0] && calls.created[0].url);
+  eq(calls.created[0].index, 4, 'the tab opens next to the page it came from');
+
+  // A data: URL is page content. Putting one in a link would send the image
+  // itself off the machine, so it must be refused.
+  calls.created.length = 0;
+  fire('menuClicked',
+    { menuItemId: 'imgdl-online', srcUrl: 'data:image/png;base64,iVBORw0KGgo=' },
+    { id: 7, index: 1 });
+  await settle();
+  eq(calls.created.length, 0, 'a data: image is never handed to the companion page');
+
+  calls.created.length = 0;
+  fire('menuClicked',
+    { menuItemId: 'imgdl-online', srcUrl: 'blob:https://shop.example/9f2c' },
+    { id: 7, index: 1 });
+  await settle();
+  eq(calls.created.length, 0, 'a blob: image is never handed to the companion page');
 }
 
 /* ------------------------------------------------------------------ */

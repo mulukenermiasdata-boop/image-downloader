@@ -580,13 +580,31 @@
   if (window.ErmazCompare) window.ErmazCompare.bind();
   if (window.ErmazSaved) window.ErmazSaved.bind();
 
+  /**
+   * A deep link can carry the address in the fragment or the query string.
+   *
+   * The fragment is the one to use and the one the extension sends. A query
+   * string travels to the server in the request line, so #url= is the only
+   * form that keeps the promise this page makes about addresses never
+   * leaving the browser. ?url= is still accepted, because links already
+   * exist and people type them, but it is swapped for the fragment on
+   * arrival so it is not carried any further.
+   */
   try {
-    const initialUrl = new URLSearchParams(window.location.search).get('url');
+    const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const query = new URLSearchParams(window.location.search);
+    const initialUrl = fragment.get('url') || query.get('url');
+
+    if (query.get('url') && window.history && window.history.replaceState) {
+      window.history.replaceState(null, '',
+        window.location.pathname + '#url=' + encodeURIComponent(query.get('url')));
+    }
+
     if (initialUrl && engine.isSafeHttpUrl(initialUrl)) {
       urlInput.value = initialUrl;
       runSingleProbe(initialUrl);
     }
   } catch (_) {
-    /* Malformed query string. Nothing to do. */
+    /* Malformed fragment or query string. Nothing to do. */
   }
 })();

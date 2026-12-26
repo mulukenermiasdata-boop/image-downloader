@@ -143,9 +143,27 @@
     MAX_FILENAME_LENGTH: 100
   };
 
+  /**
+   * The companion page, for the one job the panel cannot do.
+   *
+   * The panel ranks the versions a page actually listed. The page guesses
+   * addresses the page never contained, and reads the bytes to tell a real
+   * original from something enlarged to look like one.
+   *
+   * The address goes in the FRAGMENT, never the query string: a query string
+   * travels to the server in the request line, and this extension promises
+   * that images never leave the browser. A fragment is never sent.
+   */
+  const WEB_APP = 'https://images.ermaz.app/';
+
+  function webAppLink(imageUrl) {
+    if (!imageUrl) return WEB_APP;
+    return WEB_APP + '#url=' + encodeURIComponent(imageUrl);
+  }
+
   IMGDL.C = {
     MSG, SOURCE, CATEGORY, DEFAULT_SETTINGS, RESIZE_PARAMS, CACHE_PARAMS,
     LAZY_URL_ATTRS, LAZY_SRCSET_ATTRS, FORMAT_QUALITY_RANK, IMAGE_EXTENSIONS,
-    LIMITS
+    LIMITS, WEB_APP, webAppLink
   };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -796,3 +796,13 @@ svg .fill { fill: currentColor; stroke: none; }
 }
 .product-btn:hover { filter: brightness(1.08); }
 .product-btn:disabled { opacity: .55; cursor: default; filter: none; }
+
+/* The one outbound link in the panel: the companion page, which can guess
+   addresses this extension never saw in the markup. */
+.foot-link {
+  color: var(--text-faint);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.foot-link:hover,
+.foot-link:focus-visible { color: var(--accent); }

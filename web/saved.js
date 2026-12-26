@@ -165,7 +165,10 @@
     open.className = 'btn btn-secondary btn-xs';
     open.textContent = 'Check again';
     open.addEventListener('click', () => {
-      global.location.search = '?url=' + encodeURIComponent(entry.inputUrl);
+      // The fragment, not the query string, so the address is not sent to
+      // the server on the way back in.
+      global.location.hash = 'url=' + encodeURIComponent(entry.inputUrl);
+      global.location.reload();
     });
     actions.appendChild(open);
 

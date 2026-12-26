@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Image Downloader: Best Quality",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Find every image on a page, group duplicate sizes, and download the highest-quality original.",
   "minimum_chrome_version": "116",
   "icons": {

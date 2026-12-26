@@ -402,6 +402,33 @@ Copy for the upload, including the title and description, is in
 ---
 
 ## Web app
+### The handoff from the extension (2.1.1)
+
+The panel can only rank the versions a page actually listed. The web app guesses addresses the
+page never contained and reads the bytes to tell a real original from something enlarged to look
+like one. So the right-click menu has one extra item, separated from the downloads because it
+opens a page rather than saving a file:
+
+    Image Downloader >
+      Download image
+      Download best quality
+      Download as JPG
+      Download as PNG
+      ------------------------------
+      Check for a larger version online
+
+**The address travels in the fragment, never the query string.** A query string is sent to the
+server in the request line, and this extension promises that images never leave your browser, so
+`?url=` would quietly break that promise for every lookup. A fragment is stripped by the browser
+before the request is made. `src/utils/constants.js` holds the only place that builds the link,
+and four tests fail if it ever becomes a query parameter again.
+
+`data:` and `blob:` sources are refused outright: they are local to the page, they mean nothing
+anywhere else, and putting one in a link would send page content off the machine.
+
+The web app accepts `?url=` too, because links already exist and people type them, but swaps it
+for the fragment on arrival so it is not carried any further.
+
 
 Live at **https://images.ermaz.app**
 

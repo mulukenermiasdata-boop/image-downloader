@@ -58,6 +58,21 @@
     service of its own.
   </p>
 
+  <h2>The one link out</h2>
+  <p>
+    The right-click menu has an item called <em>Check for a larger version online</em>, and the
+    panel footer has a link to the same place. Choosing either opens
+    <a href="https://images.ermaz.app/">images.ermaz.app</a> in a new tab. Nothing is opened
+    unless you choose it, and no other part of the extension contacts any site.
+  </p>
+  <p>
+    The image address is passed in the <strong>fragment</strong> of the link, the part after the
+    <code>#</code>. Browsers never send a fragment to a server, so the address reaches the page in
+    your browser without reaching the server that served the page. That page then does its work
+    the same way the extension does: entirely in your browser, with no account and nothing stored
+    about what you looked up.
+  </p>
+
   <h2>What the extension can access, and why</h2>
   <p>
     To find images, the extension has to look at the page you are viewing. That happens only

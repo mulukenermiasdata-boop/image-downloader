@@ -221,7 +221,9 @@ const MENU = {
   IMAGE: 'imgdl-image',
   BEST: 'imgdl-best',
   JPG: 'imgdl-jpg',
-  PNG: 'imgdl-png'
+  PNG: 'imgdl-png',
+  SEP: 'imgdl-sep',
+  ONLINE: 'imgdl-online'
 };
 
 function createMenus() {
@@ -232,6 +234,13 @@ function createMenus() {
     chrome.contextMenus.create({ id: MENU.BEST, parentId: MENU.ROOT, title: 'Download best quality', contexts: ['image'] });
     chrome.contextMenus.create({ id: MENU.JPG, parentId: MENU.ROOT, title: 'Download as JPG', contexts: ['image'] });
     chrome.contextMenus.create({ id: MENU.PNG, parentId: MENU.ROOT, title: 'Download as PNG', contexts: ['image'] });
+    chrome.contextMenus.create({ id: MENU.SEP, parentId: MENU.ROOT, type: 'separator', contexts: ['image'] });
+    // Separated from the downloads above because it is a different kind of
+    // thing: it opens a page rather than saving a file.
+    chrome.contextMenus.create({
+      id: MENU.ONLINE, parentId: MENU.ROOT,
+      title: 'Check for a larger version online', contexts: ['image']
+    });
   });
 }
 
@@ -266,7 +275,42 @@ async function handleMenuClick(info, tab) {
   if (info.menuItemId === MENU.JPG || info.menuItemId === MENU.PNG) {
     const target = info.menuItemId === MENU.JPG ? 'jpg' : 'png';
     await downloadConverted(tabId, srcUrl, target, config, tab);
+    return;
   }
+  if (info.menuItemId === MENU.ONLINE) {
+    await openInWebApp(srcUrl, tab);
+  }
+}
+
+/**
+ * Hands one image to the companion page.
+ *
+ * This extension can only rank the versions the page itself listed. The page
+ * guesses addresses that were never in the markup and reads the bytes to see
+ * whether a bigger file is a real original or something enlarged to look like
+ * one. Those are the cases the panel genuinely cannot answer.
+ *
+ * Only an http(s) address is handed over. A data: or blob: URL is local to
+ * the page and means nothing anywhere else, and putting one in a link would
+ * send page content off the machine.
+ */
+async function openInWebApp(srcUrl, tab) {
+  let safe = false;
+  try {
+    const protocol = new URL(srcUrl).protocol;
+    safe = protocol === 'http:' || protocol === 'https:';
+  } catch (_) {
+    safe = false;
+  }
+  if (!safe) {
+    flashBadge('!', 'That image has no public address, so there is nothing to look up.');
+    return;
+  }
+
+  await chrome.tabs.create({
+    url: C.webAppLink(srcUrl),
+    index: tab && typeof tab.index === 'number' ? tab.index + 1 : undefined
+  });
 }
 
 /** Ask the page for everything it knows about this image and rank it. */
@@ -323,7 +367,7 @@ async function downloadConverted(tabId, srcUrl, target, config, tab) {
     // Cross-origin images cannot be read without access to that site.
     await downloadPlain(srcUrl, config, tab);
     flashBadge('!', 'Could not read the image bytes to convert it, so the original was downloaded instead. '
-      + 'Use the side panel to convert this image — it can ask for access to that image host.');
+      + 'Use the side panel to convert this image. It can ask for access to that image host.');
     return;
   }
   const blob = new Blob([bytes.data], { type: bytes.type || N.mimeForFormat(sourceFormat) });
@@ -380,7 +424,7 @@ let badgeTimer = null;
 function flashBadge(text, title) {
   chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
-  if (title) chrome.action.setTitle({ title: 'Image Downloader — ' + title });
+  if (title) chrome.action.setTitle({ title: 'Image Downloader: ' + title });
   clearTimeout(badgeTimer);
   badgeTimer = setTimeout(() => {
     chrome.action.setBadgeText({ text: '' });
