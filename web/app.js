@@ -333,6 +333,12 @@
     });
 
     for (const url of measuredCells.keys()) applyMeasured(url);
+
+    if (window.ErmazCompare) {
+      window.ErmazCompare.show(rows
+        .filter((row) => row.ok)
+        .map((row) => Object.assign({ best: Boolean(best) && best.url === row.url }, row)));
+    }
   }
 
   async function runSingleProbe(rawUrl) {
@@ -536,6 +542,7 @@
    * ------------------------------------------------------------------ */
 
   if (window.ErmazConverter) window.ErmazConverter.initConverter();
+  if (window.ErmazCompare) window.ErmazCompare.bind();
 
   try {
     const initialUrl = new URLSearchParams(window.location.search).get('url');

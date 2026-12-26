@@ -114,6 +114,36 @@
       </div>
     </section>
 
+    <!-- Compare -->
+    <section id="compare-card" class="card" hidden>
+      <div class="card-header stage-header">
+        <div>
+          <h2>Compare two versions</h2>
+          <p id="compare-meta" class="muted mono"></p>
+        </div>
+        <div class="stage-controls">
+          <div class="segmented" role="group" aria-label="Comparison">
+            <button type="button" class="seg-btn is-active" data-mode="side">Side by side</button>
+            <button type="button" class="seg-btn" data-mode="slider">Slider</button>
+            <button type="button" class="seg-btn" data-mode="difference">Difference</button>
+          </div>
+          <div class="segmented" role="group" aria-label="Zoom">
+            <button type="button" class="seg-btn is-active" data-czoom="fit">Fit</button>
+            <button type="button" class="seg-btn" data-czoom="100">100%</button>
+            <button type="button" class="seg-btn" data-czoom="200">200%</button>
+          </div>
+        </div>
+      </div>
+      <div class="compare-pickers">
+        <label for="compare-a">Left</label>
+        <select id="compare-a"></select>
+        <label for="compare-b">Right</label>
+        <select id="compare-b"></select>
+      </div>
+      <div id="compare-body" class="compare-body mode-side"></div>
+      <p id="compare-note" class="stage-hint"></p>
+    </section>
+
     <section class="how">
       <h2>How it works</h2>
       <p>
@@ -262,6 +292,7 @@ photo.jpg?w=4096           <span class="c">width raised</span>
 <script src="lib/originals.js"></script>
 <script src="analyze.js"></script>
 <script src="engine.js"></script>
+<script src="compare.js"></script>
 <script src="converter.js"></script>
 <script src="app.js"></script>
 </body>
