@@ -436,6 +436,81 @@ Nuxt, Cloudflare and weserv image proxies.
 `naturalWidth`, so the answer is measured rather than predicted. Dead guesses simply fail and are
 listed as "not found".
 
+### Reading the actual image
+
+Probing with `new Image()` answers "does something load, and how big is it". That is not enough.
+A 4096px file can be a resampled 400px thumbnail and it passes every test based on dimensions
+alone, and a host can answer a missing size with a placeholder and pass too.
+
+So where the host allows a cross-origin read, `web/analyze.js` fetches the bytes and measures
+what the address cannot say: the **format from the magic number**, the **exact byte count**, real
+**transparency**, whether it is the **same picture** as the address you pasted, and whether the
+extra pixels carry **real detail**. Measured values replace the guessed ones in the table and are
+marked as read.
+
+Five of six major hosts allow it. Only Pinterest refuses, and that is reported rather than
+guessed around:
+
+| Host | `Access-Control-Allow-Origin` |
+|---|---|
+| images.unsplash.com, upload.wikimedia.org, res.cloudinary.com, cdn.shopify.com, m.media-amazon.com | `*` |
+| i.pinimg.com | none |
+
+#### The upscale detector was built twice
+
+**An absolute reading of fine detail does not work.** The first attempt measured how much
+survives at the finest scale and compared it to a fixed threshold. Calibration killed it:
+
+| | fine detail at the finest scale |
+|---|---|
+| genuine originals | 0.0295, 0.0299, 0.0506, 0.0916, 0.1037, 0.1123, 0.1160, 0.1191, 0.1477 |
+| deliberate upscales | 0.0064, 0.0116, 0.0120, 0.0204, 0.0304, 0.0325, 0.0519, 0.0612 |
+
+The ranges interleave. A genuine Cloudinary portrait reads 0.0299 and a deliberate 4x upscale
+reads 0.0304, so no cut separates them. Much of that spread is the subject, not the processing:
+a smooth synthetic graphic is legitimately soft, and heavy JPEG compression looks like
+enlargement.
+
+**Comparing a candidate against the address you pasted cancels the part that depends on the
+subject**, because both are the same scene. That is the test that shipped:
+
+| pair | ratio |
+|---|---|
+| genuine, six pairs across three hosts | 0.332, 0.413, 0.586, 0.894, 1.892, 2.317 |
+| enlarged on purpose, six pairs | 0.071, 0.097, 0.129, 0.277, 0.350, 0.460 |
+
+At **0.25**, no genuine pair is flagged and the three heavy enlargements are caught. **Two-times
+enlargement is below what this resolves** and is not claimed. The honest summary is that it
+catches an image blown up from something much smaller, which is the case that actually wastes
+someone's download, and stays quiet otherwise.
+
+Likeness separates far more cleanly, which is why the placeholder check is confident:
+
+| | cross-correlation |
+|---|---|
+| same picture, different sizes | 0.9795, 0.9952 |
+| crop of the same scene | 0.2452, 0.5214 |
+| different pictures | 0.0, 0.0, 0.1181, 0.2868 |
+
+So at or above **0.90** it is the same picture, and below **0.30** *with a matching aspect ratio*
+it is a different picture, which is how a host answering with a placeholder gets caught. The
+shape condition matters: a crop scores low for an innocent reason.
+
+### Comparing two versions
+
+Aligned on the **scene**, not on pixels. Showing a 400px thumbnail and a 4272px original each at
+"100%" would show two unrelated crops of the same photograph and compare nothing, so both are
+drawn at the same scene width taken from the sharper of the two. Side by side syncs both
+scrollbars. The slider wipes. Difference reads both sets of pixels and shows the absolute
+difference brightened four times, with the average printed, and says plainly when a host will not
+allow the read.
+
+### A working set
+
+Kept results live in `localStorage` and survive reloads, which is the one thing a page can be
+that a per-tab side panel cannot. Only metadata and addresses are stored, never pixels;
+thumbnails load from their hosts like any other image on the page.
+
 ### There is no backend
 
 A browser can load a cross-origin image and read its dimensions without CORS. CORS is only

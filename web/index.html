@@ -22,6 +22,7 @@
     <button type="button" class="tab-btn is-active" data-tab="single" role="tab" aria-selected="true">One address</button>
     <button type="button" class="tab-btn" data-tab="batch" role="tab" aria-selected="false">Many at once</button>
     <button type="button" class="tab-btn" data-tab="converter" role="tab" aria-selected="false">Convert a file</button>
+    <button type="button" class="tab-btn" data-tab="saved" role="tab" aria-selected="false">Kept <span id="saved-count" class="count-pill" hidden></span></button>
   </nav>
 </header>
 
@@ -85,6 +86,7 @@
       <div class="stage-footer">
         <a id="stage-open-link" class="btn btn-secondary" target="_blank" rel="noreferrer noopener">Open full size</a>
         <button type="button" id="stage-copy-btn" class="btn btn-secondary">Copy address</button>
+        <button type="button" id="stage-keep-btn" class="btn btn-secondary">Keep this result</button>
       </div>
     </section>
 
@@ -279,6 +281,30 @@ photo.jpg?w=4096           <span class="c">width raised</span>
     </div>
   </section>
 
+  <!-- ---------------------------------------------------------------- -->
+  <!-- Kept                                                             -->
+  <!-- ---------------------------------------------------------------- -->
+  <section id="panel-saved" class="panel" hidden>
+    <h1>What you have kept</h1>
+    <p class="lead">
+      Results you keep stay in this browser between visits, so you can gather findings from many
+      sites over an afternoon and take them away together. Nothing is uploaded.
+    </p>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>Kept results</h2>
+        <p id="saved-summary" class="muted"></p>
+      </div>
+      <div class="batch-actions">
+        <button type="button" id="saved-copy-btn" class="btn btn-secondary" disabled>Copy every address</button>
+        <button type="button" id="saved-export-btn" class="btn btn-secondary" disabled>Export a spreadsheet</button>
+        <button type="button" id="saved-clear-btn" class="btn btn-secondary" disabled>Clear all</button>
+      </div>
+      <ul id="saved-list" class="saved-list"></ul>
+    </div>
+  </section>
+
 </main>
 
 <footer>
@@ -293,6 +319,7 @@ photo.jpg?w=4096           <span class="c">width raised</span>
 <script src="analyze.js"></script>
 <script src="engine.js"></script>
 <script src="compare.js"></script>
+<script src="saved.js"></script>
 <script src="converter.js"></script>
 <script src="app.js"></script>
 </body>

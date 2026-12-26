@@ -22,7 +22,8 @@
   const panels = {
     single: document.getElementById('panel-single'),
     batch: document.getElementById('panel-batch'),
-    converter: document.getElementById('panel-converter')
+    converter: document.getElementById('panel-converter'),
+    saved: document.getElementById('panel-saved')
   };
 
   function switchTab(name) {
@@ -77,9 +78,15 @@
     return td;
   }
 
+  let stagedRow = null;
+  let stagedStart = null;
+  let findingSummary = '';
+
   function showInStage(row, start) {
     if (!row || !row.ok || !engine.isSafeHttpUrl(row.url)) return;
     activeStageUrl = row.url;
+    stagedRow = row;
+    stagedStart = start || null;
     stageCard.hidden = false;
     stageImage.referrerPolicy = 'no-referrer';
     stageImage.src = row.url;
@@ -147,6 +154,11 @@
         }
       }
     }
+
+    findingSummary = notes
+      .filter((item) => item.kind === 'ok' || item.kind === 'warn' || item.kind === 'bad')
+      .map((item) => item.label)
+      .join('; ');
 
     clearNode(stageFindings);
     stageFindings.hidden = notes.length === 0;
@@ -223,6 +235,29 @@
   }
 
   stageCopyBtn.addEventListener('click', () => copyUrl(activeStageUrl, stageCopyBtn));
+
+  const stageKeepBtn = document.getElementById('stage-keep-btn');
+  stageKeepBtn.addEventListener('click', () => {
+    const row = stagedRow;
+    if (!row || !window.ErmazSaved) return;
+    const read = analysis.get(row.url);
+    const measured = read && read !== 'pending' && read.ok ? read : null;
+    const outcome = window.ErmazSaved.add({
+      inputUrl: stagedStart ? stagedStart.url : row.url,
+      bestUrl: row.url,
+      width: row.width,
+      height: row.height,
+      format: (measured && measured.format) || engine.inferFormat(row.url) || '',
+      bytes: (measured && measured.bytes) || row.bytes || 0,
+      from: row.reason,
+      verdict: findingSummary
+    });
+    stageKeepBtn.textContent =
+      outcome === 'already' ? 'Already kept'
+        : outcome === 'unstored' ? 'Kept for now, storage is full'
+          : 'Kept';
+    setTimeout(() => { stageKeepBtn.textContent = 'Keep this result'; }, 1600);
+  });
 
   stageCard.addEventListener('click', (event) => {
     const target = event.target;
@@ -543,6 +578,7 @@
 
   if (window.ErmazConverter) window.ErmazConverter.initConverter();
   if (window.ErmazCompare) window.ErmazCompare.bind();
+  if (window.ErmazSaved) window.ErmazSaved.bind();
 
   try {
     const initialUrl = new URLSearchParams(window.location.search).get('url');
