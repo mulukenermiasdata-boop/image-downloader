@@ -147,12 +147,30 @@ button.sample {
 .seg-btn:hover { color: var(--ink); }
 .seg-btn.is-active { background: var(--accent); color: #fff; font-weight: 600; }
 
-.stage-note {
-  margin: 0; padding: 10px 16px; font-size: 14px;
+.findings {
+  margin: 0; padding: 10px 16px; list-style: none;
   border-bottom: 1px solid var(--line);
+  display: grid; gap: 6px;
 }
-.stage-note.is-ok { color: var(--good); }
-.stage-note.is-warn { color: var(--amber); }
+.finding { max-width: none; font-size: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.finding strong { flex: 0 0 auto; }
+.finding span { color: var(--dim); font-size: 13px; }
+.finding::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 2px; margin-top: 5px; }
+.finding.is-ok::before { background: var(--good); }
+.finding.is-warn::before { background: var(--amber); }
+.finding.is-bad::before { background: var(--bad); }
+.finding.is-busy::before, .finding.is-muted::before { background: var(--line); }
+.finding.is-ok strong { color: var(--good); }
+.finding.is-warn strong { color: var(--amber); }
+.finding.is-bad strong { color: var(--bad); }
+.finding.is-busy strong, .finding.is-muted strong { color: var(--dim); font-weight: 500; }
+
+/* A value read from the file, not inferred from the address. */
+.data-table td.measured { font-weight: 600; }
+.data-table td.measured::after {
+  content: "\00b7 read"; margin-left: 6px; font-weight: 400;
+  font-size: 11px; color: var(--dim);
+}
 
 .stage-viewport {
   min-height: 300px; max-height: 560px; overflow: auto;

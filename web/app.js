@@ -50,7 +50,7 @@
   const statusBar = document.getElementById('single-status');
   const stageCard = document.getElementById('stage-card');
   const stageMeta = document.getElementById('stage-meta');
-  const stageNote = document.getElementById('stage-note');
+  const stageFindings = document.getElementById('stage-findings');
   const stageViewport = document.getElementById('stage-viewport');
   const stageImage = document.getElementById('stage-image');
   const stageOpenLink = document.getElementById('stage-open-link');
@@ -96,25 +96,119 @@
     if (size) parts.push(size);
     stageMeta.textContent = parts.join('  \u00b7  ');
 
-    // A bigger image of a different shape is a different crop, not the same
-    // picture at a larger size. Say which one this is.
-    if (start && start.ok && row.url !== start.url) {
-      if (engine.sameShape(start, row)) {
-        stageNote.textContent = 'Same shape as the address you gave, so this is the same picture uncropped.';
-        stageNote.className = 'stage-note is-ok';
-      } else {
-        stageNote.textContent =
-          'Different shape to the address you gave (' +
-          engine.formatAspectRatio(start.width, start.height) + ' against ' +
-          engine.formatAspectRatio(row.width, row.height) +
-          '), so this is a different crop rather than the same picture larger.';
-        stageNote.className = 'stage-note is-warn';
+    renderFindings(row, start);
+    readPixels(row, start);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Reading the actual image
+   *
+   * Dimensions come free from an <img>. Everything else worth knowing is in
+   * the bytes, and the bytes need a host that allows a cross-origin read.
+   * Where that is refused, the page says so instead of guessing.
+   * ------------------------------------------------------------------ */
+
+  const analysis = new Map();
+
+  function note(kind, label, detail) {
+    return { kind, label, detail };
+  }
+
+  /** Shape first, since it needs no network, then whatever the bytes said. */
+  function renderFindings(row, start) {
+    const notes = [];
+
+    if (start && start.ok && row.ok && row.url !== start.url) {
+      notes.push(engine.sameShape(start, row)
+        ? note('ok', 'The same shape', 'So this is the picture you gave, not a different crop of it')
+        : note('warn', 'A different shape',
+            engine.formatAspectRatio(start.width, start.height) + ' against ' +
+            engine.formatAspectRatio(row.width, row.height) + ', so it is cropped differently'));
+    }
+
+    const read = analysis.get(row.url);
+    if (read === 'pending') {
+      notes.push(note('busy', 'Reading the actual image...', ''));
+    } else if (read && !read.ok) {
+      notes.push(note('muted', 'Pixels not readable', read.reason));
+    } else if (read && read.ok) {
+      const facts = [];
+      if (read.format) facts.push(read.format + ' in fact, read from the file');
+      facts.push(engine.formatBytes(read.bytes) + ' exactly');
+      const perMp = window.ErmazAnalysis.density(read.bytes, read.width, read.height);
+      if (perMp) facts.push(Math.round(perMp / 1024) + ' KB per megapixel');
+      if (read.hasAlpha) facts.push('has real transparency');
+      notes.push(note('ok', 'Read from the bytes', facts.join('  \u00b7  ')));
+
+      const startRead = start ? analysis.get(start.url) : null;
+      if (startRead && startRead.ok && row.url !== start.url) {
+        for (const item of window.ErmazAnalysis.verdict(startRead, read, engine.sameShape(start, row))) {
+          notes.push(item);
+        }
       }
-      stageNote.hidden = false;
-    } else {
-      stageNote.hidden = true;
+    }
+
+    clearNode(stageFindings);
+    stageFindings.hidden = notes.length === 0;
+    for (const item of notes) {
+      const li = document.createElement('li');
+      li.className = 'finding is-' + item.kind;
+      const strong = document.createElement('strong');
+      strong.textContent = item.label;
+      li.appendChild(strong);
+      if (item.detail) {
+        const span = document.createElement('span');
+        span.textContent = item.detail;
+        li.appendChild(span);
+      }
+      stageFindings.appendChild(li);
     }
   }
+
+  /** Measures the candidate, and the pasted address it is judged against. */
+  async function readPixels(row, start) {
+    if (!row.ok) return;
+    const wanted = [row.url];
+    if (start && start.ok && start.url !== row.url) wanted.push(start.url);
+
+    const fresh = wanted.filter((url) => !analysis.has(url));
+    if (fresh.length === 0) {
+      renderFindings(row, start);
+      return;
+    }
+
+    for (const url of fresh) analysis.set(url, 'pending');
+    renderFindings(row, start);
+
+    await Promise.all(fresh.map(async (url) => {
+      try {
+        analysis.set(url, await window.ErmazAnalysis.analyze(url));
+      } catch (_) {
+        analysis.set(url, { ok: false, reason: 'Could not be read' });
+      }
+    }));
+
+    // The stage may have moved on to another candidate while this ran.
+    if (activeStageUrl === row.url) renderFindings(row, start);
+    for (const url of fresh) applyMeasured(url);
+  }
+
+  /** Replaces a row's guessed format and bytes with what the file says. */
+  function applyMeasured(url) {
+    const cells = measuredCells.get(url);
+    const read = analysis.get(url);
+    if (!cells || !read || read === 'pending' || !read.ok) return;
+    if (read.format) {
+      cells.format.textContent = read.format;
+      cells.format.title = 'Read from the file itself';
+      cells.format.classList.add('measured');
+    }
+    cells.bytes.textContent = engine.formatBytes(read.bytes) || '-';
+    cells.bytes.title = 'Measured, not estimated';
+    cells.bytes.classList.add('measured');
+  }
+
+  const measuredCells = new Map();
 
   function copyUrl(url, triggerButton) {
     if (!navigator.clipboard || !url) return;
@@ -165,6 +259,7 @@
 
   function renderSingleResults(rows, best, start) {
     clearNode(resultsTbody);
+    measuredCells.clear();
     resultsCard.hidden = false;
 
     const loaded = rows.filter((row) => row.ok).length;
@@ -199,8 +294,9 @@
       appendCell(tr, row.ok ? row.width + ' x ' + row.height : '-', 'mono');
       appendCell(tr, row.ok ? engine.formatMegapixels(row.width, row.height) : '-', 'mono');
       appendCell(tr, row.ok ? engine.formatAspectRatio(row.width, row.height) : '-', 'mono');
-      appendCell(tr, row.ok ? (engine.formatBytes(row.bytes) || '-') : '-', 'mono');
-      appendCell(tr, engine.inferFormat(row.url) || '-');
+      const bytesCell = appendCell(tr, row.ok ? (engine.formatBytes(row.bytes) || '-') : '-', 'mono');
+      const formatCell = appendCell(tr, engine.inferFormat(row.url) || '-');
+      if (row.ok) measuredCells.set(row.url, { bytes: bytesCell, format: formatCell });
       appendCell(tr, row.reason);
 
       const tdUrl = document.createElement('td');
@@ -235,6 +331,8 @@
 
       resultsTbody.appendChild(tr);
     });
+
+    for (const url of measuredCells.keys()) applyMeasured(url);
   }
 
   async function runSingleProbe(rawUrl) {
